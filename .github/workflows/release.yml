@@ -64,7 +64,11 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode $CODE/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
           grep -E 'versionCode|versionName' android/app/build.gradle
-      - name: Build APK
+      - name: Fixed signing key
+              run: |
+                mkdir -p ~/.android
+                      cp signing/debug.keystore ~/.android/debug.keystore
+                        - name: Build APK
         run: cd android && ./gradlew assembleDebug --stacktrace
       - name: Publish release
         env:
