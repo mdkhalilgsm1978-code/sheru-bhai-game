@@ -1,0 +1,75 @@
+name: Sheru Bhai CI
+on:
+  push:
+    branches: [main]
+    paths: ['sheru-bhai-src.zip']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+permissions:
+  contents: write
+jobs:
+  unpack:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack source archive
+        run: |
+          unzip -o sheru-bhai-src.zip
+          rm sheru-bhai-src.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack Sheru Bhai source" || echo "nothing to commit"
+          git push
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack if needed
+        run: |
+          if [ ! -d www ] && [ -f sheru-bhai-src.zip ]; then unzip -o sheru-bhai-src.zip; fi
+      - uses: actions/setup-node@v4
+        with: {node-version: '20'}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Install Capacitor
+        run: npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      - name: Add Android platform
+        run: |
+          npx cap add android || true
+          npx cap sync android
+      - name: App icon + version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          src = Image.open('icon-512.png').convert('RGB')
+          for folder, size in {'mipmap-mdpi':48,'mipmap-hdpi':72,'mipmap-xhdpi':96,'mipmap-xxhdpi':144,'mipmap-xxxhdpi':192}.items():
+              d = f'android/app/src/main/res/{folder}'
+              os.makedirs(d, exist_ok=True)
+              for name in ('ic_launcher.png','ic_launcher_round.png','ic_launcher_foreground.png'):
+                  src.resize((size,size)).save(f'{d}/{name}')
+          PY
+          IFS='.' read -r A B C <<< "$VERSION"
+          CODE=$((A*10000+B*100+C))
+          sed -i "s/versionCode [0-9]*/versionCode $CODE/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          grep -E 'versionCode|versionName' android/app/build.gradle
+      - name: Build APK
+        run: cd android && ./gradlew assembleDebug --stacktrace
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk SheruBhai.apk
+          gh release create "v$VERSION" SheruBhai.apk --title "Sheru Bhai v$VERSION" --notes "SHERU BHAI: FROM BEGGAR TO BILLIONAIRE v$VERSION" || gh release upload "v$VERSION" SheruBhai.apk --clobber
