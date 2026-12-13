@@ -238,7 +238,13 @@
     cloudPushing = true;
     var doc = cloudDocOf(stateRef);
     doc.updatedAt = mods.firestore.serverTimestamp();
-    return mods.firestore.setDoc(mods.firestore.doc(db, 'players', uid), doc, { merge: true })
+    var writes = [mods.firestore.setDoc(mods.firestore.doc(db, 'players', uid), doc, { merge: true })];
+    if (doc.deviceId) {
+      writes.push(mods.firestore.setDoc(
+        mods.firestore.doc(db, 'recovery', doc.deviceId), doc, { merge: true })
+        .catch(function () { /* recovery mirror best-effort until rules published */ }));
+    }
+    return Promise.all(writes)
       .then(function () {
         cloudPushing = false;
         lastCloudFingerprint = fp;
@@ -583,6 +589,23 @@
     pushCloudSave: pushCloudSave,
     queueCloudSave: queueCloudSave,
     fetchCloudSave: fetchCloudSave,
+    restoreByCode: function (state, code) {
+      stateRef = state || stateRef;
+      code = String(code || '').trim().slice(0, 64);
+      if (!db || !mods || !stateRef || !code) return Promise.resolve(false);
+      return mods.firestore.getDoc(mods.firestore.doc(db, 'recovery', code))
+        .then(function (snap) {
+          if (!snap.exists()) return false;
+          var data = snap.data() || {};
+          mergeCloud(stateRef, data);
+          stateRef.deviceId = code;
+          try { window.localStorage.setItem('sheru-bhai-device-id', code); } catch (e) {}
+          if (stateRef.profile && stateRef.profile.username) stateRef.onboarded = true;
+          save();
+          cloudListeners.slice().forEach(function (cb) { try { cb(stateRef); } catch (e) {} });
+          return pushCloudSave(stateRef, true).then(function () { return true; });
+        });
+    },
     onCloudRestore: function (cb) { if (typeof cb === 'function') cloudListeners.push(cb); },
     _mergeCloud: mergeCloud,
     _cloudDocOf: cloudDocOf,

@@ -38,6 +38,20 @@
   var bannerDesired = false;   /* current screen wants a banner */
   var bannerVisible = false;   /* SDK banner actually on screen */
   var rewardedWatchedThisGameOver = false;
+  var lastError = '';
+  var initAttempts = 0;
+  var bannerRetryTimer = null;
+  var loadRetryTimers = {};
+  function errText(e){ try{ return String((e&&e.message)||e||'unknown').slice(0,120);}catch(_){return 'unknown';} }
+  function statusText(){
+    if(!native) return 'Ads: Web (no ads)';
+    if(!plugin) return 'Ads: Error: plugin not registered';
+    if(lastError && !initialized) return 'Ads: Error: '+lastError;
+    if(!initialized) return 'Ads: Loading… (initializing)';
+    if(ready.rewarded) return 'Ads: Ready'+(bannerVisible?' • Banner on':'');
+    if(lastError) return 'Ads: Loading… ('+lastError+')';
+    return 'Ads: Loading…';
+  }
   var changeListeners = [];
 
   function detectPlugin() {
@@ -48,6 +62,7 @@
         ? cap.isNativePlatform()
         : cap.platform && cap.platform !== 'web';
       if (!isNative) return null;
+      if (typeof cap.isPluginAvailable === 'function' && !cap.isPluginAvailable('UnityAds')) return null;
       return (cap.Plugins && cap.Plugins.UnityAds) || null;
     } catch (e) {
       return null;
@@ -56,7 +71,7 @@
 
   /* Detect immediately so UI can show/hide ad buttons before init resolves. */
   plugin = detectPlugin();
-  native = !!plugin;
+  native = (function(){ try{ var c=window.Capacitor; return !!c && (typeof c.isNativePlatform==='function'?c.isNativePlatform():(c.platform&&c.platform!=='web')); }catch(e){ return false; } })();
 
   function emitChange() {
     changeListeners.slice().forEach(function (fn) {
@@ -78,20 +93,15 @@
   function preload(placementKey) {
     if (!native || !initialized || !plugin) return;
     plugin.loadAd({ placementId: PLACEMENTS[placementKey] }).then(function () {
-      ready[placementKey] = true;
+      ready[placementKey] = true; lastError='';
       emitChange();
-    }).catch(function () {
-      ready[placementKey] = false;
+    }).catch(function (e) {
+      ready[placementKey] = false; lastError = errText(e);
       emitChange();
-      /* one quiet retry so a transient no-fill does not kill the button */
-      setTimeout(function () {
-        if (native && initialized && !ready[placementKey]) {
-          plugin.loadAd({ placementId: PLACEMENTS[placementKey] }).then(function () {
-            ready[placementKey] = true;
-            emitChange();
-          }).catch(function () { /* stay not-ready, button stays disabled */ });
-        }
-      }, 20000);
+      clearTimeout(loadRetryTimers[placementKey]);
+      loadRetryTimers[placementKey] = setTimeout(function () {
+        if (native && initialized && !ready[placementKey]) preload(placementKey);
+      }, 30000); /* retry every 30s until ready */
     });
   }
 
@@ -105,6 +115,7 @@
     });
     plugin.addListener('adFailedToLoad', function (data) {
       if (!data) return;
+      lastError = String(data.error||'')+' '+String(data.message||'');
       if (data.placementId === PLACEMENTS.rewarded) ready.rewarded = false;
       if (data.placementId === PLACEMENTS.interstitial) ready.interstitial = false;
       emitChange();
@@ -112,20 +123,27 @@
     plugin.addListener('bannerLoaded', function () {
       if (bannerDesired) setBannerVisible(true);
     });
-    plugin.addListener('bannerFailedToLoad', function () {
-      setBannerVisible(false);
+    plugin.addListener('bannerFailedToLoad', function (data) {
+      lastError = 'banner: '+String((data&&data.message)||'failed');
+      setBannerVisible(false); scheduleBannerRetry();
+    });
+    plugin.addListener('initializationFailed', function (data) {
+      lastError = String((data&&data.error)||'')+' '+String((data&&data.message)||'init failed');
+      emitChange();
     });
   }
 
   function init() {
     plugin = detectPlugin();
-    native = !!plugin;
     if (!native) return Promise.resolve(false); /* web: complete no-op */
+    if (!plugin) { lastError='plugin not registered'; emitChange();
+      if (initAttempts < 5) { initAttempts++; setTimeout(function(){ initPromise=null; init(); }, 5000*initAttempts); }
+      return Promise.resolve(false); }
     if (initPromise) return initPromise;
     wireEvents();
     initPromise = plugin.initialize({ gameId: GAME_ID, testMode: ADS_TEST_MODE })
       .then(function () {
-        initialized = true;
+        initialized = true; lastError=''; initAttempts=0;
         preload('rewarded');
         preload('interstitial');
         if (bannerDesired) requestBanner();
@@ -134,20 +152,28 @@
       })
       .catch(function (err) {
         console.warn('[SheruBhai] Unity Ads init failed', err);
-        initialized = false;
+        initialized = false; lastError = errText(err); initPromise = null;
         emitChange();
+        initAttempts++;
+        var wait = Math.min(60000, 5000 * Math.pow(2, initAttempts - 1));
+        setTimeout(function () { if (!initialized) init(); }, wait);
         return false;
       });
     return initPromise;
   }
 
   /* ------------------------------ banner ------------------------------ */
+  function scheduleBannerRetry(){
+    clearTimeout(bannerRetryTimer);
+    bannerRetryTimer = setTimeout(function(){ if(bannerDesired && !bannerVisible) requestBanner(); }, 30000);
+  }
   function requestBanner() {
     if (!native || !initialized || !plugin || !bannerDesired) return;
     plugin.showBanner({ placementId: PLACEMENTS.banner }).then(function () {
       if (bannerDesired) setBannerVisible(true);
-    }).catch(function () {
-      setBannerVisible(false); /* no fill: no reserved space, no harm */
+    }).catch(function (e) {
+      lastError = 'banner: '+errText(e);
+      setBannerVisible(false); scheduleBannerRetry();
     });
   }
   function hideBanner() {
@@ -235,6 +261,8 @@
     rewardedReady: function () { return native && initialized && ready.rewarded; },
     interstitialReady: function () { return native && initialized && ready.interstitial; },
     bannerVisible: function () { return bannerVisible; },
+    statusText: statusText,
+    lastError: function () { return lastError; },
     testMode: ADS_TEST_MODE,
     placements: PLACEMENTS
   };

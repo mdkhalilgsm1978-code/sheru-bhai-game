@@ -830,13 +830,13 @@
       /* Bright Sheru: soft gold glow + brightness lift so fur/face
          reads light golden-white, never a dark silhouette. */
       var glow = ctx.createRadialGradient(0, -ph * 0.55, ph * 0.08, 0, -ph * 0.55, ph * 0.62);
-      glow.addColorStop(0, 'rgba(255,236,180,0.42)');
+      glow.addColorStop(0, 'rgba(255,236,180,0.16)');
       glow.addColorStop(1, 'rgba(255,236,180,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.ellipse(0, -ph * 0.55, pw * 0.72, ph * 0.62, 0, 0, Math.PI * 2);
       ctx.fill();
-      try { ctx.filter = 'brightness(1.14) saturate(1.06)'; } catch (e) { /* older WebView */ }
+      /* white lion sprite: no brightness filter */
       ctx.drawImage(spr, -pw / 2, -ph, pw, ph);
       try { ctx.filter = 'none'; } catch (e) { /* ignore */ }
       ctx.restore();

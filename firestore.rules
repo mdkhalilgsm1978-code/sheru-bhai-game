@@ -119,6 +119,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---- Recovery code mirror (v1.7.0) ----
+    // Doc id = unguessable deviceId UUID shown only in the owner's Profile.
+    // Anyone signed in who KNOWS the code can read/restore it; that is the
+    // point of a recovery code. Writes must carry matching deviceId and
+    // lifetime may only move up (or a newer reset).
+    match /recovery/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validPlayer(request.resource.data)
+        && request.resource.data.deviceId == code;
+      allow update: if signedIn() && validPlayer(request.resource.data)
+        && request.resource.data.deviceId == code
+        && (request.resource.data.lifetimeCoins >= resource.data.lifetimeCoins
+            || request.resource.data.resetAt > resource.data.resetAt);
+      allow delete: if false;
+    }
+
     // ---- Leaderboards ----
     // period is one of: allTime | daily-YYYY-MM-DD | weekly-YYYY-Www
     // Primary path: submitScore Cloud Function (Admin SDK, fully verified).

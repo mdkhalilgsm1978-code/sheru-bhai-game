@@ -397,6 +397,7 @@ public class UnityAdsPlugin extends Plugin {
                             data.put("placementId", bannerPlacementId);
                             data.put("message", message);
                             notifyListeners("bannerFailedToLoad", data);
+                            destroyBannerView(); // recreate fresh on retry
                             PluginCall pending = pendingBannerCall;
                             pendingBannerCall = null;
                             if (pending != null) {
@@ -424,6 +425,7 @@ public class UnityAdsPlugin extends Plugin {
                         FrameLayout.LayoutParams.WRAP_CONTENT);
                     params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                     ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                    bannerView.setElevation(100f);
                     decor.addView(bannerView, params);
                     bannerView.setVisibility(View.INVISIBLE); // until loaded
                     bannerView.load();

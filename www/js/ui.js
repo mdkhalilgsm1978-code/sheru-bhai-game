@@ -132,6 +132,7 @@
     var text = deviceAccountText();
     var a = $('profileDeviceAccount'); if (a) a.textContent = text + ' — auto-detected, no sign-in needed';
     var b = $('settingsDeviceAccount'); if (b) b.textContent = text;
+    var rc = $('recoveryCode'); if (rc) rc.textContent = state.deviceId || '…';
   }
   function sound(name) {
     try { if (SB.audio && SB.audio.play) SB.audio.play(name); } catch (e) { /* audio is optional */ }
@@ -309,6 +310,9 @@
     $('dotMissions').classList.toggle('hidden', !missionClaimable());
     $('dotDaily').classList.toggle('hidden', !dailyInfo().claimable);
     updateBadge(SB.firebase ? SB.firebase.status() : 'local');
+    var adsEl = $('adsStatus');
+    if (adsEl) adsEl.textContent = SB.ads ? SB.ads.statusText() : 'Ads: Web (no ads)';
+    renderDeviceAccount();
     renderDeviceAccount();
   }
   function updateBadge(status) {
@@ -976,9 +980,9 @@
     var lbl = $('btnClaimDailyLabel');
     if (lbl) lbl.textContent = info.claimable
       ? 'Claim Day ' + (info.todayIndex + 1) + ' — ' + fmt(rewards[info.todayIndex]) + ' Coins'
-      : 'Claimed — Come Back Tomorrow';
+      : '✓ CLAIMED — COME BACK TOMORROW';
     $('dailyMessage').textContent = info.claimable
-      ? 'Claim today to keep your streak alive!'
+      ? 'Day ' + (info.todayIndex + 1) + ' reward: ' + fmt(rewards[info.todayIndex]) + ' coins — claim to keep your streak alive!'
       : 'Your next reward unlocks tomorrow. Sheru believes in you! 🦁';
     renderFreeCoinsButton();
   }
@@ -1091,6 +1095,9 @@
     $('langEn').classList.toggle('active', lang() === 'en');
     $('langBn').classList.toggle('active', lang() === 'bn');
     updateBadge(SB.firebase ? SB.firebase.status() : 'local');
+    var adsEl = $('adsStatus');
+    if (adsEl) adsEl.textContent = SB.ads ? SB.ads.statusText() : 'Ads: Web (no ads)';
+    renderDeviceAccount();
   }
   function resetProgress() {
     var sure = window.confirm(
@@ -1124,6 +1131,8 @@
     if (SB.ads) {
       SB.ads.onChange(function () {
         renderAdButtons();
+        var adsEl2 = $('adsStatus');
+        if (adsEl2 && SB.ads) adsEl2.textContent = SB.ads.statusText();
         if (currentScreen === 'screen-daily') renderFreeCoinsButton();
       });
       SB.ads.init();
@@ -1362,6 +1371,18 @@
 
     // Daily
     wireTapButton($('btnClaimDaily'), claimDaily);
+    var restoreBtn = $('btnRestoreAccount');
+    if (restoreBtn) restoreBtn.addEventListener('click', function () {
+      var code = ($('restoreCodeInput').value || '').trim();
+      if (!code) { toast('🔑 Paste your recovery code first'); return; }
+      if (!SB.firebase || !SB.firebase.restoreByCode) { toast('☁️ Cloud not ready yet'); return; }
+      restoreBtn.disabled = true;
+      SB.firebase.restoreByCode(state, code).then(function (ok) {
+        restoreBtn.disabled = false;
+        if (ok) { save(); renderMenu(); renderProfile(); renderDeviceAccount(); toast('✅ Account restored!'); }
+        else toast('❌ Code not found — check and try again');
+      }).catch(function () { restoreBtn.disabled = false; toast('❌ Restore failed — check internet'); });
+    });
     $('btnAdFreeCoins').addEventListener('click', function () {
       sound('click');
       if (freeCoinsWaitMs() > 0) return;
