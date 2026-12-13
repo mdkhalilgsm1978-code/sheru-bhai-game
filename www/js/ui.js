@@ -27,32 +27,32 @@
 
   /* ---------------- definitions ---------------- */
   var MISSIONS = [
-    { id: 'banknotes100', icon: '💵', title: 'Catch 100 banknotes', target: 100, reward: 300 },
-    { id: 'goldCoins10', icon: '🪙', title: 'Collect 10 gold coins', target: 10, reward: 400 },
-    { id: 'diamonds5', icon: '💎', title: 'Collect 5 diamonds', target: 5, reward: 600 },
-    { id: 'noTaxGame1', icon: '🧾', title: 'Finish a game with no Tax Man hits', target: 1, reward: 250 },
-    { id: 'playGames5', icon: '🎮', title: 'Play 5 games', target: 5, reward: 350 },
-    { id: 'earnCoins2000', icon: '💰', title: 'Earn 2,000 coins', target: 2000, reward: 500 },
-    { id: 'reachLevel1', icon: '👑', title: 'Level up once', target: 1, reward: 1000 }
+    { id: 'banknotes100', icon: 'item-banknote', title: 'Catch 100 banknotes', target: 100, reward: 300 },
+    { id: 'goldCoins10', icon: 'item-coin', title: 'Collect 10 gold coins', target: 10, reward: 400 },
+    { id: 'diamonds5', icon: 'item-diamond', title: 'Collect 5 diamonds', target: 5, reward: 600 },
+    { id: 'noTaxGame1', icon: 'item-tax', title: 'Finish a game with no Tax Man hits', target: 1, reward: 250 },
+    { id: 'playGames5', icon: 'btn-play', title: 'Play 5 games', target: 5, reward: 350 },
+    { id: 'earnCoins2000', icon: 'item-chest', title: 'Earn 2,000 coins', target: 2000, reward: 500 },
+    { id: 'reachLevel1', icon: 'icon-crown', title: 'Level up once', target: 1, reward: 1000 }
   ];
   var ACHIEVEMENTS = [
-    { id: 'firstCatch', icon: '🎯', title: 'First Catch', sub: 'Catch your very first item', reward: 100,
+    { id: 'firstCatch', icon: 'icon-missions', title: 'First Catch', sub: 'Catch your very first item', reward: 100,
       test: function (s) { return (s.stats.itemsCollected || 0) >= 1; } },
-    { id: 'first1000', icon: '💵', title: 'First 1,000', sub: 'Earn 1,000 lifetime coins', reward: 250,
+    { id: 'first1000', icon: 'item-banknote', title: 'First 1,000', sub: 'Earn 1,000 lifetime coins', reward: 250,
       test: function (s) { return (s.lifetimeCoins || 0) >= 1000; } },
-    { id: 'goldCollector', icon: '🪙', title: 'Gold Collector', sub: 'Collect 50 gold coins in total', reward: 500,
+    { id: 'goldCollector', icon: 'item-goldbar', title: 'Gold Collector', sub: 'Collect 50 gold coins in total', reward: 500,
       test: function (s) { return (s.stats.goldCoins || 0) >= 50; } },
-    { id: 'diamondHunter', icon: '💎', title: 'Diamond Hunter', sub: 'Collect 25 diamonds in total', reward: 750,
+    { id: 'diamondHunter', icon: 'item-diamond', title: 'Diamond Hunter', sub: 'Collect 25 diamonds in total', reward: 750,
       test: function (s) { return (s.stats.diamonds || 0) >= 25; } },
-    { id: 'taxSurvivor', icon: '🛡️', title: 'Tax Survivor', sub: 'Finish 3 games with no Tax Man hits', reward: 500,
+    { id: 'taxSurvivor', icon: 'pu-shield', title: 'Tax Survivor', sub: 'Finish 3 games with no Tax Man hits', reward: 500,
       test: function (s) { return (s.stats.noTaxGames || 0) >= 3; } },
-    { id: 'millionaire', icon: '🤑', title: 'Millionaire', sub: 'Reach Level 5 — Millionaire', reward: 2000,
+    { id: 'millionaire', icon: 'item-chest', title: 'Millionaire', sub: 'Reach Level 5 — Millionaire', reward: 2000,
       test: function (s) { return (s.level || 1) >= 5; } },
-    { id: 'billionaire', icon: '💸', title: 'Billionaire', sub: 'Reach Level 7 — Billionaire', reward: 5000,
+    { id: 'billionaire', icon: 'item-banknote', title: 'Billionaire', sub: 'Reach Level 7 — Billionaire', reward: 5000,
       test: function (s) { return (s.level || 1) >= 7; } },
-    { id: 'royalKing', icon: '👑', title: 'Royal King', sub: 'Reach Level 9 — Royal King', reward: 10000,
+    { id: 'royalKing', icon: 'icon-crown', title: 'Royal King', sub: 'Reach Level 9 — Royal King', reward: 10000,
       test: function (s) { return (s.level || 1) >= 9; } },
-    { id: 'globalChampion', icon: '🌍', title: 'Global Champion', sub: 'Reach #1 on the global leaderboard', reward: 20000,
+    { id: 'globalChampion', icon: 'set-language', title: 'Global Champion', sub: 'Reach #1 on the global leaderboard', reward: 20000,
       test: function () { return false; } } // unlocked only via a verified global rank 1
   ];
   var OUTFIT_EMOJI = ['🧑', '💪', '🏪', '💼', '🤑', '💎', '🏦', '🏢', '👑', '🦁'];
@@ -62,13 +62,13 @@
     en: { play: 'PLAY', upgrade: 'Upgrade', missions: 'Missions', leaderboard: 'Leaderboard',
       daily: 'Daily', profile: 'Profile', settings: 'Settings', upgradeTitle: 'Upgrade Sheru',
       dailyTitle: 'Daily Rewards', lifetime: 'Lifetime Coins', rank: 'Rank',
-      music: '🎵 Music', sfx: '🔊 Sound Effects', vibration: '📳 Vibration',
-      graphics: '✨ Graphics', language: '🌐 Language' },
+      music: 'Music', sfx: 'Sound Effects', vibration: 'Vibration',
+      graphics: 'Graphics', language: 'Language' },
     bn: { play: 'খেলো', upgrade: 'আপগ্রেড', missions: 'মিশন', leaderboard: 'লিডারবোর্ড',
       daily: 'ডেইলি', profile: 'প্রোফাইল', settings: 'সেটিংস', upgradeTitle: 'শেরুকে আপগ্রেড করো',
       dailyTitle: 'ডেইলি রিওয়ার্ড', lifetime: 'মোট কয়েন', rank: 'র‍্যাংক',
-      music: '🎵 মিউজিক', sfx: '🔊 সাউন্ড', vibration: '📳 ভাইব্রেশন',
-      graphics: '✨ গ্রাফিক্স', language: '🌐 ভাষা' }
+      music: 'মিউজিক', sfx: 'সাউন্ড', vibration: 'ভাইব্রেশন',
+      graphics: 'গ্রাফিক্স', language: 'ভাষা' }
   };
   function lang() {
     return (state && state.settings && state.settings.language === 'bn') ? 'bn' : 'en';
@@ -447,12 +447,19 @@
   }
   function onLevelUp(newLevel, reward, resumeFn) {
     // (engine plays the levelup sound)
+    // Auto-equip the new outfit immediately (manual wear still allowed later).
+    state.selectedOutfit = newLevel;
+    save();
+    if (SB.assets) {
+      var hudImg = $('hudAvatarImg');
+      if (hudImg) hudImg.src = SB.assets.sheruUrl(newLevel);
+    }
     resumeAfterLevelUp = typeof resumeFn === 'function' ? resumeFn : null;
     var info = levelInfo(newLevel);
     $('levelupName').textContent = 'Lv ' + newLevel + ' • ' + info.name;
     $('levelupReward').textContent = reward
-      ? 'New outfit unlocked! Reward: 🪙 ' + fmt(reward)
-      : 'New outfit unlocked!';
+      ? 'New outfit equipped! Reward: ' + fmt(reward) + ' coins'
+      : 'New outfit equipped!';
     showOverlay('overlay-levelup');
     spawnConfetti();
     drawSheruScene($('levelupCanvas'), newLevel, performance.now() / 1000, 'celebrate');
@@ -676,11 +683,11 @@
       var action = claimed
         ? '<span class="claimed-tag">✓ Claimed</span>'
         : '<button type="button" class="claim-btn" data-mission="' + m.id + '"' +
-          (complete ? '' : ' disabled') + '>Claim<br>🪙 ' + fmt(m.reward) + '</button>';
-      return '<div class="list-card"><div class="list-icon">' + m.icon + '</div>' +
+          (complete ? '' : ' disabled') + ' aria-label="Claim ' + fmt(m.reward) + ' coins"><img src="' + SB.assets.url('btn-claim') + '" alt="Claim"><span class="claim-amt">' + fmt(m.reward) + '</span></button>';
+      return '<div class="list-card"><div class="list-icon"><img src="' + SB.assets.url(m.icon) + '" alt=""></div>' +
         '<div class="list-main"><div class="list-title">' + esc(m.title) + '</div>' +
         '<div class="list-sub">' + fmt(done) + ' / ' + fmt(m.target) +
-        ' • Reward <span class="reward-tag">🪙 ' + fmt(m.reward) + '</span></div>' +
+        ' • Reward <span class="reward-tag"><img class="inline-coin" src="' + SB.assets.url('item-coin') + '" alt=""> ' + fmt(m.reward) + '</span></div>' +
         '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div></div>' +
         action + '</div>';
     }).join('');
@@ -704,12 +711,12 @@
       var action = claimed
         ? '<span class="claimed-tag">✓ Claimed</span>'
         : unlocked
-          ? '<button type="button" class="claim-btn" data-achievement="' + a.id + '">Claim<br>🪙 ' + fmt(a.reward) + '</button>'
-          : '<span class="locked-tag">🔒 Locked</span>';
-      return '<div class="list-card"><div class="list-icon">' + a.icon + '</div>' +
+          ? '<button type="button" class="claim-btn" data-achievement="' + a.id + '" aria-label="Claim ' + fmt(a.reward) + ' coins"><img src="' + SB.assets.url('btn-claim') + '" alt="Claim"><span class="claim-amt">' + fmt(a.reward) + '</span></button>'
+          : '<span class="locked-tag">Locked</span>';
+      return '<div class="list-card"><div class="list-icon"><img src="' + SB.assets.url(a.icon) + '" alt=""></div>' +
         '<div class="list-main"><div class="list-title">' + esc(a.title) + '</div>' +
         '<div class="list-sub">' + esc(a.sub) +
-        ' • Reward <span class="reward-tag">🪙 ' + fmt(a.reward) + '</span></div></div>' +
+        ' • Reward <span class="reward-tag"><img class="inline-coin" src="' + SB.assets.url('item-coin') + '" alt=""> ' + fmt(a.reward) + '</span></div></div>' +
         action + '</div>';
     }).join('');
     $('achievementsList').querySelectorAll('[data-achievement]').forEach(function (btn) {

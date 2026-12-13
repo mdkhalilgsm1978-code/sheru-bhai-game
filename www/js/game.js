@@ -491,6 +491,7 @@
       if (st.unlockedOutfits.indexOf(lvl) === -1) st.unlockedOutfits.push(lvl);
     }
     st.level = newLevel;
+    st.selectedOutfit = newLevel; /* auto-equip new outfit on level-up */
     st.coins = Math.max(0, (st.coins || 0) + reward); /* reward coins (not lifetime) */
 
     S.mood = 'celebrate';

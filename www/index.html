@@ -55,8 +55,8 @@
           <div class="top-xp"><span class="top-xp-star">★</span><div class="progress-track top-xp-track"><div id="topXpFill" class="progress-fill"></div></div><span id="topXpText">0 / 500</span></div>
         </div>
       </div>
-      <div class="top-coin-pill"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b><button id="btnCoinPlus" class="coin-plus" type="button" aria-label="Get daily reward coins">+</button></div>
-      <button id="btnTopSettings" class="btn icon-btn btn-blue-round" type="button" aria-label="Settings"><img data-asset="icon-settings" alt=""></button>
+      <div class="top-coin-pill"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b><button id="btnCoinPlus" class="coin-plus img-btn" type="button" aria-label="Get daily reward coins"><img data-asset="btn-plus" alt=""></button></div>
+      <button id="btnTopSettings" class="img-btn top-gear" type="button" aria-label="Settings"><img data-asset="btn-gear" alt=""></button>
     </div>
 
     <div class="menu-title-wrap">
@@ -67,11 +67,11 @@
       <div class="stats-card">
         <div class="stats-card-name"><span id="statFlag">🇧🇩</span> <span id="statCardName">Sheru</span></div>
         <div id="statLevelPill" class="stats-level-pill">Lv. 1</div>
-        <div class="stats-line"><img data-asset="icon-leaderboard" alt=""><span>Rank: <b id="statRankTitle">Poor Sheru</b></span></div>
+        <div class="stats-line"><img data-asset="set-trophy" alt=""><span>Rank: <b id="statRankTitle">Poor Sheru</b></span></div>
         <div class="stats-line"><img data-asset="item-coin" alt=""><b id="playerCoins">0</b></div>
         <div class="stats-xp-row"><span class="xp-badge">XP</span><div class="progress-track"><div id="menuProgressFill" class="progress-fill"></div></div></div>
         <div class="stats-xp-text"><b id="statLifetime">0</b> <span id="statNext">/ 500</span></div>
-        <div class="stats-best">🏆 Best <b id="playerBest">0</b></div>
+        <div class="stats-best"><img data-asset="set-trophy" alt=""> Best <b id="playerBest">0</b></div>
       </div>
 
       <div class="hero-center">
@@ -98,15 +98,15 @@
       <span id="playerLevel">Lv 1</span><span id="playerRank">Poor Sheru</span>
     </div>
 
-    <button id="btnPlay" class="btn btn-play" type="button"><span class="play-shine"></span><svg class="icon-svg"><use href="#i-play"/></svg><span data-i18n="play">PLAY</span></button>
+    <button id="btnPlay" class="img-btn btn-play-img" type="button" aria-label="Play"><img data-asset="btn-play" alt="PLAY"></button>
 
     <nav class="menu-grid" aria-label="Main menu">
-      <button id="btnUpgrade" class="btn btn-menu btn-purple" type="button"><img class="menu-icon-img" data-asset="icon-upgrade" alt=""><span data-i18n="upgrade">Upgrade</span></button>
-      <button id="btnMissions" class="btn btn-menu btn-blue" type="button"><img class="menu-icon-img" data-asset="icon-missions" alt=""><span data-i18n="missions">Missions</span></button>
-      <button id="btnLeaderboard" class="btn btn-menu btn-gold" type="button"><img class="menu-icon-img" data-asset="icon-leaderboard" alt=""><span data-i18n="leaderboard">Leaderboard</span></button>
-      <button id="btnDaily" class="btn btn-menu btn-green" type="button"><img class="menu-icon-img" data-asset="icon-daily" alt=""><span data-i18n="daily">Daily Rewards</span></button>
-      <button id="btnProfile" class="btn btn-menu btn-pink" type="button"><img class="menu-icon-img" data-asset="icon-profile" alt=""><span data-i18n="profile">Profile</span></button>
-      <button id="btnSettings" class="btn btn-menu btn-slate" type="button"><img class="menu-icon-img" data-asset="icon-settings" alt=""><span data-i18n="settings">Settings</span></button>
+      <button id="btnUpgrade" class="img-btn btn-nav-img" type="button" aria-label="Upgrade"><img data-asset="btn-upgrade" alt="Upgrade"></button>
+      <button id="btnMissions" class="img-btn btn-nav-img" type="button" aria-label="Missions"><img data-asset="btn-missions" alt="Missions"></button>
+      <button id="btnLeaderboard" class="img-btn btn-nav-img" type="button" aria-label="Leaderboard"><img data-asset="btn-leaderboard" alt="Leaderboard"></button>
+      <button id="btnDaily" class="img-btn btn-nav-img" type="button" aria-label="Daily Rewards"><img data-asset="btn-daily" alt="Daily Rewards"></button>
+      <button id="btnProfile" class="img-btn btn-nav-img" type="button" aria-label="Profile"><img data-asset="btn-profile" alt="Profile"></button>
+      <button id="btnSettings" class="img-btn btn-nav-img" type="button" aria-label="Settings"><img data-asset="btn-settings" alt="Settings"></button>
     </nav>
     </div>
   </section>
@@ -127,10 +127,10 @@
         </div>
         <div class="hud-chip">
           <span class="hud-label">COINS</span>
-          <span class="hud-value"><span class="coin-icon">$</span> <span id="hudCoins">0</span></span>
+          <span class="hud-value"><img class="hud-coin-img" data-asset="item-coin" alt=""> <span id="hudCoins">0</span></span>
         </div>
-        <button id="btnSound" class="btn btn-sound" type="button" aria-label="Sound on/off"><svg class="icon-svg"><use href="#i-sound"/></svg></button>
-        <button id="btnPause" class="btn btn-pause" type="button" aria-label="Pause"><svg class="icon-svg"><use href="#i-pause"/></svg></button>
+        <button id="btnSound" class="img-btn btn-hud-img" type="button" aria-label="Sound on/off"><img data-asset="set-sfx" alt=""></button>
+        <button id="btnPause" class="img-btn btn-hud-img" type="button" aria-label="Pause"><img data-asset="btn-pause" alt="Pause"></button>
       </div>
       <div class="hud-row hud-row-2">
         <div class="hud-pill"><span id="hudHearts" class="hud-hearts">❤️❤️❤️</span></div>
@@ -155,9 +155,9 @@
   <!-- ======================= UPGRADE ======================= -->
   <section id="screen-upgrade" class="screen">
     <header class="screen-header">
-      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back"><svg class="icon-svg" style="width:24px;height:24px"><use href="#i-left"/></svg></button>
+      <button class="img-btn btn-back-img" type="button" data-back="screen-menu" aria-label="Back"><img data-asset="btn-back" alt="Back"></button>
       <h2 data-i18n="upgradeTitle">Upgrade Sheru</h2>
-      <div class="coin-pill small"><span class="coin-icon">$</span><b class="coins-mirror">0</b></div>
+      <div class="coin-pill small"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b></div>
     </header>
     <div class="card upgrade-preview-card">
       <img id="upgradeCanvas" class="sheru-img upgrade-sheru-img" alt="Sheru outfit">
@@ -173,28 +173,28 @@
   <!-- ======================= MISSIONS ======================= -->
   <section id="screen-missions" class="screen">
     <header class="screen-header">
-      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back"><svg class="icon-svg" style="width:24px;height:24px"><use href="#i-left"/></svg></button>
+      <button class="img-btn btn-back-img" type="button" data-back="screen-menu" aria-label="Back"><img data-asset="btn-back" alt="Back"></button>
       <h2 data-i18n="missions">Missions</h2>
-      <div class="coin-pill small"><span class="coin-icon">$</span><b class="coins-mirror">0</b></div>
+      <div class="coin-pill small"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b></div>
     </header>
     <h3 class="section-title">Daily Missions <span id="missionsDate" class="section-sub"></span></h3>
     <div id="missionsList" class="list-stack"></div>
-    <h3 class="section-title">🏅 Achievements</h3>
+    <h3 class="section-title"><img class="title-icon" data-asset="set-trophy" alt=""> Achievements</h3>
     <div id="achievementsList" class="list-stack"></div>
   </section>
 
   <!-- ======================= LEADERBOARD ======================= -->
   <section id="screen-leaderboard" class="screen">
     <header class="screen-header">
-      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back"><svg class="icon-svg" style="width:24px;height:24px"><use href="#i-left"/></svg></button>
+      <button class="img-btn btn-back-img" type="button" data-back="screen-menu" aria-label="Back"><img data-asset="btn-back" alt="Back"></button>
       <h2 data-i18n="leaderboard">Leaderboard</h2>
-      <div class="coin-pill small"><span class="coin-icon">$</span><b class="coins-mirror">0</b></div>
+      <div class="coin-pill small"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b></div>
     </header>
     <div class="lb-tabs" role="tablist">
-      <button class="lb-tab active" type="button" data-tab="global">🌍 Global</button>
-      <button class="lb-tab" type="button" data-tab="daily">📅 Daily</button>
-      <button class="lb-tab" type="button" data-tab="weekly">🗓️ Weekly</button>
-      <button class="lb-tab" type="button" data-tab="allTime">👑 All-Time</button>
+      <button class="lb-tab active" type="button" data-tab="global">Global</button>
+      <button class="lb-tab" type="button" data-tab="daily">Daily</button>
+      <button class="lb-tab" type="button" data-tab="weekly">Weekly</button>
+      <button class="lb-tab" type="button" data-tab="allTime">All-Time</button>
     </div>
     <div class="lb-head card">
       <div class="lb-head-text">
@@ -210,10 +210,11 @@
     <div id="ownRankLine" class="own-rank hidden"></div>
     <div class="card lb-info">
       <h3>How ranking works</h3>
-      <ul>
-        <li>Your <b>best score</b> in any mode is your ranking score.</li>
-        <li><b>Daily</b> resets every day, <b>Weekly</b> every week — fresh chances to be king.</li>
-        <li>Scores are saved when a game ends. Finish strong, dodge the Tax Man!</li>
+      <ul class="howto-list">
+        <li><b>DRAG</b> to move Sheru. Catch the money!</li>
+        <li><b>GOLD + DIAMONDS</b> = big coins. <b>TAX</b> = lose coins + heart.</li>
+        <li>Grab <b>power-ups</b>: Magnet, Shield, Double Coins, Slow-Mo.</li>
+        <li>Level up → <b>new outfit auto-equips</b>. Become the Emperor!</li>
       </ul>
     </div>
   </section>
@@ -221,28 +222,28 @@
   <!-- ======================= DAILY ======================= -->
   <section id="screen-daily" class="screen">
     <header class="screen-header">
-      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back"><svg class="icon-svg" style="width:24px;height:24px"><use href="#i-left"/></svg></button>
+      <button class="img-btn btn-back-img" type="button" data-back="screen-menu" aria-label="Back"><img data-asset="btn-back" alt="Back"></button>
       <h2 data-i18n="dailyTitle">Daily Rewards</h2>
-      <div class="coin-pill small"><span class="coin-icon">$</span><b class="coins-mirror">0</b></div>
+      <div class="coin-pill small"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b></div>
     </header>
     <div class="card daily-head">
-      <div class="daily-flame">🔥</div>
+      <img class="daily-chest-img" data-asset="icon-chest" alt="">
       <div>
         <div id="dailyStreak" class="daily-streak">0 day streak</div>
         <div class="daily-sub">DAY 7 = BIGGEST BAG!</div>
       </div>
     </div>
     <div id="dailyGrid" class="daily-grid"></div>
-    <button id="btnClaimDaily" class="btn btn-big btn-green" type="button">Claim Reward</button>
+    <button id="btnClaimDaily" class="img-btn btn-wide-img" type="button" aria-label="Claim Reward"><img data-asset="btn-claim" alt="Claim Reward"></button>
     <p id="dailyMessage" class="center-note"></p>
   </section>
 
   <!-- ======================= PROFILE ======================= -->
   <section id="screen-profile" class="screen">
     <header class="screen-header">
-      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back"><svg class="icon-svg" style="width:24px;height:24px"><use href="#i-left"/></svg></button>
+      <button class="img-btn btn-back-img" type="button" data-back="screen-menu" aria-label="Back"><img data-asset="btn-back" alt="Back"></button>
       <h2 data-i18n="profile">Profile</h2>
-      <div class="coin-pill small"><span class="coin-icon">$</span><b class="coins-mirror">0</b></div>
+      <div class="coin-pill small"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b></div>
     </header>
     <div class="card profile-hero">
       <img id="profileCanvas" class="sheru-img profile-sheru-img" alt="Sheru avatar">
@@ -276,55 +277,55 @@
       </select>
       <button id="btnSaveProfile" class="btn btn-big btn-gold" type="button">Save Profile</button>
     </div>
-    <h3 class="section-title">📊 Your Stats</h3>
+    <h3 class="section-title"><img class="title-icon" data-asset="set-book" alt=""> Your Stats</h3>
     <div id="statsGrid" class="stats-grid"></div>
   </section>
 
   <!-- ======================= SETTINGS ======================= -->
   <section id="screen-settings" class="screen">
     <header class="screen-header">
-      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back"><svg class="icon-svg" style="width:24px;height:24px"><use href="#i-left"/></svg></button>
+      <button class="img-btn btn-back-img" type="button" data-back="screen-menu" aria-label="Back"><img data-asset="btn-back" alt="Back"></button>
       <h2 data-i18n="settings">Settings</h2>
-      <div class="coin-pill small"><span class="coin-icon">$</span><b class="coins-mirror">0</b></div>
+      <div class="coin-pill small"><img class="coin-img" data-asset="item-coin" alt=""><b class="coins-mirror">0</b></div>
     </header>
     <div class="card">
       <label class="toggle-row">
-        <span data-i18n="music">🎵 Music</span>
+        <span class="setting-label"><img class="setting-icon" data-asset="set-music" alt=""><span data-i18n="music">Music</span></span>
         <input id="toggleMusic" type="checkbox" class="toggle-input">
         <span class="toggle-switch" aria-hidden="true"></span>
       </label>
       <label class="toggle-row">
-        <span data-i18n="sfx">🔊 Sound Effects</span>
+        <span class="setting-label"><img class="setting-icon" data-asset="set-sfx" alt=""><span data-i18n="sfx">Sound Effects</span></span>
         <input id="toggleSfx" type="checkbox" class="toggle-input">
         <span class="toggle-switch" aria-hidden="true"></span>
       </label>
       <label class="toggle-row">
-        <span data-i18n="vibration">📳 Vibration</span>
+        <span class="setting-label"><img class="setting-icon" data-asset="set-vibration" alt=""><span data-i18n="vibration">Vibration</span></span>
         <input id="toggleVibration" type="checkbox" class="toggle-input">
         <span class="toggle-switch" aria-hidden="true"></span>
       </label>
       <div class="settings-row">
-        <span data-i18n="graphics">✨ Graphics</span>
+        <span class="setting-label"><img class="setting-icon" data-asset="set-graphics" alt=""><span data-i18n="graphics">Graphics</span></span>
         <span class="seg-control" role="group" aria-label="Graphics quality">
           <button id="gfxHigh" class="seg-btn active" type="button" data-gfx="high">High</button>
           <button id="gfxLow" class="seg-btn" type="button" data-gfx="low">Low</button>
         </span>
       </div>
       <div class="settings-row">
-        <span data-i18n="language">🌐 Language</span>
+        <span class="setting-label"><img class="setting-icon" data-asset="set-language" alt=""><span data-i18n="language">Language</span></span>
         <span class="seg-control" role="group" aria-label="Language">
           <button id="langEn" class="seg-btn active" type="button" data-lang="en">English</button>
           <button id="langBn" class="seg-btn" type="button" data-lang="bn">বাংলা</button>
         </span>
       </div>
       <div class="settings-row">
-        <span>🏆 Leaderboard</span>
+        <span class="setting-label"><img class="setting-icon" data-asset="set-trophy" alt=""><span>Leaderboard</span></span>
         <span id="firebaseStatus" class="status-pill">Local Mode</span>
       </div>
     </div>
 
     <div class="card howto">
-      <h3>How to Play</h3>
+      <h3 class="card-title"><img class="title-icon" data-asset="set-book" alt=""> How to Play</h3>
       <ul>
         <li><b>Drag</b> on the screen, hold the <b>arrow buttons</b>, or use <b>Arrow keys / A / D</b> to move Sheru.</li>
         <li>Catch <b>banknotes</b>, <b>gold coins</b> and <b>diamonds</b> to earn coins and score.</li>
@@ -336,13 +337,13 @@
     </div>
 
     <div class="card">
-      <h3>ℹ️ About</h3>
+      <img class="about-logo" data-asset="logo" alt="SHERU BHAI">
       <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
       Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
-      Version <span id="appVersion">1.3.0</span></p>
+      Version <span id="appVersion">1.4.0</span></p>
     </div>
 
-    <button id="btnReset" class="btn btn-big btn-red" type="button">🗑️ Reset Progress</button>
+    <button id="btnReset" class="btn btn-big btn-red btn-reset" type="button"><img class="title-icon" data-asset="set-reset" alt=""> Reset Progress</button>
   </section>
 
   <!-- ======================= OVERLAY: MODES ======================= -->
@@ -350,22 +351,12 @@
     <div class="overlay-card">
       <button id="btnCloseModes" class="btn btn-close" type="button" aria-label="Close">✕</button>
       <h2 class="overlay-title">CHOOSE MODE</h2>
-      <button class="mode-card mode-classic" type="button" data-mode-kind="classic">
-        <span class="mode-icon"><svg class="icon-svg"><use href="#i-coin"/></svg></span>
-        <span class="mode-text"><b>Classic</b><small>3 hearts. Dodge the Tax Man!</small></span>
-      </button>
-      <button class="mode-card mode-time" type="button" data-mode-kind="time">
-        <span class="mode-icon"><svg class="icon-svg"><use href="#i-clock"/></svg></span>
-        <span class="mode-text"><b>Time Challenge • 60s</b><small>60 seconds. Catch everything!</small></span>
-      </button>
-      <button class="mode-card mode-gold" type="button" data-mode-kind="goldrush">
-        <span class="mode-icon"><svg class="icon-svg"><use href="#i-coin"/></svg></span>
-        <span class="mode-text"><b>Gold Rush • 45s</b><small>45 seconds of raining gold!</small></span>
-      </button>
-      <button class="mode-card mode-survival" type="button" data-mode-kind="survival">
-        <span class="mode-icon"><svg class="icon-svg"><use href="#i-flame"/></svg></span>
-        <span class="mode-text"><b>Survival</b><small>Faster. More Tax Men. Survive!</small></span>
-      </button>
+      <div class="mode-grid">
+      <button class="mode-card-img" type="button" data-mode-kind="classic" aria-label="3 hearts. Dodge the Tax Man!"><img data-asset="mode-classic" alt=""><small>3 hearts. Dodge the Tax Man!</small></button>
+      <button class="mode-card-img" type="button" data-mode-kind="time" aria-label="60 seconds. Catch everything!"><img data-asset="mode-time" alt=""><small>60 seconds. Catch everything!</small></button>
+      <button class="mode-card-img" type="button" data-mode-kind="goldrush" aria-label="45 seconds of raining gold!"><img data-asset="mode-goldrush" alt=""><small>45 seconds of raining gold!</small></button>
+      <button class="mode-card-img" type="button" data-mode-kind="survival" aria-label="Faster. More Tax Men. Survive!"><img data-asset="mode-survival" alt=""><small>Faster. More Tax Men. Survive!</small></button>
+      </div>
     </div>
   </div>
 
@@ -385,7 +376,7 @@
       <h2 class="overlay-title gold-text">LEVEL UP!</h2>
       <img id="levelupCanvas" class="sheru-img levelup-sheru-img" alt="New Sheru outfit">
       <div id="levelupName" class="levelup-name">Hard Worker</div>
-      <div id="levelupReward" class="levelup-reward">Reward: 🪙 100</div>
+      <div id="levelupReward" class="levelup-reward">New outfit equipped!</div>
       <button id="btnLevelupContinue" class="btn btn-big btn-gold" type="button">Continue ▶</button>
     </div>
   </div>
@@ -398,13 +389,13 @@
       <div class="go-score-label">FINAL SCORE</div>
       <div id="goScore" class="go-score">0</div>
       <div class="go-grid">
-        <div class="go-stat"><span>🪙 Coins Earned</span><b id="goCoins">0</b></div>
-        <div class="go-stat"><span>🧾 Tax Penalty</span><b id="goTax" class="red-text">-0</b></div>
-        <div class="go-stat"><span>🏆 Best Score</span><b id="goBest">0</b></div>
-        <div class="go-stat"><span>👑 Level</span><b id="goLevel">Lv 1</b></div>
+        <div class="go-stat"><span><img class="title-icon" data-asset="item-coin" alt=""> Coins Earned</span><b id="goCoins">0</b></div>
+        <div class="go-stat"><span><img class="title-icon" data-asset="item-tax" alt=""> Tax Penalty</span><b id="goTax" class="red-text">-0</b></div>
+        <div class="go-stat"><span><img class="title-icon" data-asset="set-trophy" alt=""> Best Score</span><b id="goBest">0</b></div>
+        <div class="go-stat"><span><img class="title-icon" data-asset="icon-crown" alt=""> Level</span><b id="goLevel">Lv 1</b></div>
       </div>
       <div id="goAchievements" class="go-achievements"></div>
-      <button id="btnPlayAgain" class="btn btn-big btn-green" type="button">🔁 Play Again</button>
+      <button id="btnPlayAgain" class="img-btn btn-wide-img" type="button" aria-label="Play Again"><img data-asset="btn-again" alt="Play Again"></button>
       <div class="btn-row">
         <button id="btnGoHome" class="btn btn-half btn-slate" type="button">🏠 Home</button>
         <button id="btnGoLeaderboard" class="btn btn-half btn-gold" type="button">🏆 Leaderboard</button>
@@ -416,7 +407,7 @@
   <!-- ======================= OVERLAY: USERNAME ======================= -->
   <div id="overlay-username" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Welcome">
     <div class="overlay-card narrow center">
-      <div class="welcome-lion">🦁👑</div>
+      <img class="welcome-logo" data-asset="logo" alt="SHERU BHAI">
       <h2 class="overlay-title">WELCOME, FUTURE KING!</h2>
       <p class="welcome-text">Sheru starts with nothing… but with your help he will catch money, collect gold and become the Ultimate Emperor. What should the world call you?</p>
       <input id="usernameInput" class="text-input center-input" type="text" maxlength="16" autocomplete="off" placeholder="Your username">

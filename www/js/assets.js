@@ -1,4 +1,4 @@
-/* SHERU BHAI — assets.js (v1.3.0 premium 3D art)
+/* SHERU BHAI — assets.js (v1.4.0 premium 3D art)
    AI-generated sprites/icons/backgrounds in www/assets/*.webp.
    In the single-file bundle, window.SB_ASSETS maps name -> data URI.
    Everything degrades gracefully: if an image fails to load, callers
@@ -14,7 +14,13 @@
     'icon-crown', 'icon-heart',
     'item-banknote', 'item-coin', 'item-goldbar', 'item-diamond',
     'item-chest', 'item-mystery', 'item-tax', 'item-taxbomb',
-    'pu-magnet', 'pu-shield', 'pu-double', 'pu-slow', 'pu-lucky'
+    'pu-magnet', 'pu-shield', 'pu-double', 'pu-slow', 'pu-lucky',
+    'btn-upgrade', 'btn-missions', 'btn-leaderboard', 'btn-daily',
+    'btn-profile', 'btn-settings', 'btn-play', 'btn-pause', 'btn-back',
+    'btn-plus', 'btn-gear', 'btn-claim', 'btn-again',
+    'set-music', 'set-sfx', 'set-vibration', 'set-graphics',
+    'set-language', 'set-trophy', 'set-book', 'set-reset',
+    'mode-classic', 'mode-time', 'mode-goldrush', 'mode-survival'
   ];
   for (var i = 1; i <= 10; i++) NAMES.push('sheru-' + i);
 
