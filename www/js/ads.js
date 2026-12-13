@@ -42,7 +42,7 @@
   var initAttempts = 0;
   var bannerRetryTimer = null;
   var eventsWired = false;
-  var initStartedAt = 0;
+  var initStartedAt = Date.now(); /* from script load: status always shows elapsed */
   var INIT_TIMEOUT_MS = 15000;
   var loadRetryTimers = {};
   function errText(e){ try{ return String((e&&e.message)||e||'unknown').slice(0,120);}catch(_){return 'unknown';} }
@@ -50,7 +50,7 @@
     if(!native) return 'Ads: Web (no ads)';
     if(!plugin) return 'Ads: Error: plugin not registered';
     if(lastError && !initialized) return 'Ads: Error: '+lastError;
-    if(!initialized) return 'Ads: Loading… (initializing'+(initStartedAt?' '+Math.max(0,Math.round((Date.now()-initStartedAt)/1000))+'s':'')+')';
+    if(!initialized) return 'Ads: Loading… (initializing '+Math.max(0,Math.round((Date.now()-initStartedAt)/1000))+'s)';
     if(ready.rewarded) return 'Ads: Ready'+(bannerVisible?' • Banner on':'');
     if(lastError) return 'Ads: Loading… ('+lastError+')';
     return 'Ads: Loading…';
@@ -165,7 +165,8 @@
     if (initialized) return Promise.resolve(true);
     if (initPromise) return initPromise; /* single-flight */
     wireEvents();
-    initStartedAt = Date.now(); lastError=''; emitChange();
+    if(!initStartedAt) initStartedAt = Date.now();
+    lastError=''; emitChange();
     var tick = setInterval(function(){ if(!initialized) emitChange(); else clearInterval(tick); }, 1000);
     var nativeInit;
     try { nativeInit = plugin.initialize({ gameId: GAME_ID, testMode: ADS_TEST_MODE }); }
@@ -183,7 +184,7 @@
       .catch(function (err) {
         clearInterval(tick);
         console.warn('[SheruBhai] Unity Ads init failed', err);
-        initialized = false; lastError = errText(err); initPromise = null; initStartedAt = 0;
+        initialized = false; lastError = errText(err); initPromise = null;
         emitChange();
         initAttempts++;
         var wait = Math.min(60000, 5000 * Math.pow(2, initAttempts - 1));

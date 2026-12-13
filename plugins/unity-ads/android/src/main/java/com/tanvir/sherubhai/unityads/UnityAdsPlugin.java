@@ -16,6 +16,7 @@ import com.unity3d.ads.IUnityAdsInitializationListener;
 import com.unity3d.ads.IUnityAdsLoadListener;
 import com.unity3d.ads.IUnityAdsShowListener;
 import com.unity3d.ads.UnityAds;
+import com.unity3d.ads.metadata.MetaData;
 import com.unity3d.services.banners.BannerErrorInfo;
 import com.unity3d.services.banners.BannerView;
 import com.unity3d.services.banners.UnityBannerSize;
@@ -134,9 +135,23 @@ public class UnityAdsPlugin extends Plugin {
             public void run() {
                 try {
                     UnityAds.setDebugMode(testMode);
+                    // Privacy/consent metadata BEFORE initialize (newer SDK
+                    // docs require consent configured during init; missing
+                    // consent can stall initialization).
+                    try {
+                        android.content.Context appCtx = activity.getApplicationContext();
+                        MetaData gdpr = new MetaData(appCtx);
+                        gdpr.set("gdpr.consent", true);
+                        gdpr.commit();
+                        MetaData privacy = new MetaData(appCtx);
+                        privacy.set("privacy.consent", true);
+                        privacy.commit();
+                    } catch (Exception e) {
+                        Log.w(TAG, "consent metadata failed: " + e.getMessage());
+                    }
                     Log.i(TAG, "UnityAds.initialize gameId=" + gameId + " testMode=" + testMode
                         + " sdk=" + UnityAds.getVersion());
-                    UnityAds.initialize(activity, gameId, testMode,
+                    UnityAds.initialize(activity.getApplicationContext(), gameId, testMode,
                         new IUnityAdsInitializationListener() {
                             @Override
                             public void onInitializationComplete() {
