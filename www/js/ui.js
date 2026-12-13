@@ -331,6 +331,9 @@
     $('powerupChips').innerHTML = '';
     $('powerupBanner').classList.add('hidden');
     setHudText('hudScore', '0'); setHudText('hudCoins', '0');
+    if (SB.assets) $('hudAvatarImg').src = SB.assets.sheruUrl(state.selectedOutfit || state.level || 1);
+    setHudText('hudPlayerName', (state.profile && state.profile.username) || 'SheruFan');
+    setHudText('hudPlayerLevel', 'Lv. ' + (state.level || 1));
     updateLevelHud(state.level || 1, null, null);
     try {
       SB.game.start(canvas, currentModeId, state, {

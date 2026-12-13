@@ -1,4 +1,4 @@
-/* SHERU BHAI — assets.js (v1.2.0 premium 3D art)
+/* SHERU BHAI — assets.js (v1.3.0 premium 3D art)
    AI-generated sprites/icons/backgrounds in www/assets/*.webp.
    In the single-file bundle, window.SB_ASSETS maps name -> data URI.
    Everything degrades gracefully: if an image fails to load, callers
@@ -8,7 +8,7 @@
   var SB = (window.SB = window.SB || {});
 
   var NAMES = [
-    'home-bg', 'game-bg', 'taxman',
+    'home-bg', 'game-bg', 'taxman', 'logo',
     'icon-upgrade', 'icon-missions', 'icon-leaderboard', 'icon-daily',
     'icon-profile', 'icon-settings', 'icon-chest', 'icon-scroll',
     'icon-crown', 'icon-heart',

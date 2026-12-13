@@ -108,8 +108,13 @@
 
   function resize() {
     if (!S) return;
-    var cw = S.canvas.clientWidth || 360;
-    var ch = S.canvas.clientHeight || 640;
+    var cw = S.canvas.clientWidth;
+    var ch = S.canvas.clientHeight;
+    if (!cw || !ch) { /* screen not laid out yet — retry next frame */
+      cw = window.innerWidth || 360;
+      ch = window.innerHeight || 640;
+      requestAnimationFrame(function () { if (S) resize(); });
+    }
     S.dpr = Math.min(window.devicePixelRatio || 1, 2);
     S.canvas.width = Math.round(cw * S.dpr);
     S.canvas.height = Math.round(ch * S.dpr);
@@ -120,7 +125,7 @@
     S.targetX = clamp(S.targetX, boundMin(), boundMax());
   }
 
-  function playerH() { return S.H * 0.24; }
+  function playerH() { return S.H * 0.27; }
   function playerHalfW() { return playerH() * 0.30; }
   function boundMin() { return playerHalfW() + 34; }
   function boundMax() { return Math.max(boundMin(), S.W - playerHalfW() - 34); }
@@ -654,11 +659,13 @@
       var bs = Math.max(S.W / bgImg.naturalWidth, S.H / bgImg.naturalHeight);
       var bw = bgImg.naturalWidth * bs, bh = bgImg.naturalHeight * bs;
       ctx.drawImage(bgImg, (S.W - bw) / 2, (S.H - bh) / 2, bw, bh);
-    } else if (SB.character) {
-      SB.character.drawBackground(ctx, S.W, S.H, st.level || 1, S.animT);
     } else {
-      ctx.fillStyle = '#87bfe8';
+      var sky = ctx.createLinearGradient(0, 0, 0, S.H);
+      sky.addColorStop(0, '#4FA8E8'); sky.addColorStop(0.55, '#9FD4F2');
+      sky.addColorStop(0.78, '#CDE9C8'); sky.addColorStop(1, '#5E6B7A');
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, S.W, S.H);
+      if (SB.character) SB.character.drawBackground(ctx, S.W, S.H, st.level || 1, S.animT);
     }
 
     /* Tax Man: stands at the side in Survival, peeks in when tax spawns */
@@ -681,7 +688,7 @@
     var outfit = st.selectedOutfit || st.level || 1;
     var spr = SB.assets ? SB.assets.sheru(outfit) : null;
     if (spr) {
-      var ph = playerH() * 1.12;
+      var ph = playerH() * 1.04;
       var pw = ph * spr.naturalWidth / spr.naturalHeight;
       var bob = Math.sin(S.animT * 3.2) * ph * 0.012;
       var squash = S.catchSquashT > 0 ? Math.sin((0.28 - S.catchSquashT) / 0.28 * Math.PI) : 0;
@@ -821,14 +828,17 @@
       ctx.scale(0.7 + 0.3 * fadeK, 0.7 + 0.3 * fadeK);
     }
 
-    /* Soft drop shadow / glow for valuable items */
-    if (item.def.kind === 'rare' || item.def.kind === 'powerup') {
-      var pulse = 0.30 + Math.sin(S.animT * 6 + item.swayPhase) * 0.12;
+    /* Glow behind every item so it pops against the street */
+    {
+      var pulse = (item.def.kind === 'rare' || item.def.kind === 'powerup')
+        ? 0.34 + Math.sin(S.animT * 6 + item.swayPhase) * 0.12 : 0.22;
       ctx.beginPath();
       ctx.arc(0, 0, s * 0.72, 0, Math.PI * 2);
       ctx.fillStyle = item.def.kind === 'powerup'
         ? 'rgba(190,140,255,' + pulse.toFixed(2) + ')'
-        : 'rgba(255,215,80,' + pulse.toFixed(2) + ')';
+        : item.def.kind === 'tax'
+          ? 'rgba(255,70,70,' + pulse.toFixed(2) + ')'
+          : 'rgba(255,225,120,' + pulse.toFixed(2) + ')';
       ctx.fill();
     }
 

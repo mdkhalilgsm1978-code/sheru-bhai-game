@@ -60,9 +60,7 @@
     </div>
 
     <div class="menu-title-wrap">
-      <img class="title-crown" data-asset="icon-crown" alt="">
-      <h1 class="game-logo">SHERU <span>BHAI</span></h1>
-      <div class="title-ribbon"><span>FROM BEGGAR TO BILLIONAIRE</span></div>
+      <img class="game-logo-img" data-asset="logo" alt="SHERU BHAI — From Beggar to Billionaire">
     </div>
 
     <div class="hero-zone">
@@ -110,7 +108,6 @@
       <button id="btnProfile" class="btn btn-menu btn-pink" type="button"><img class="menu-icon-img" data-asset="icon-profile" alt=""><span data-i18n="profile">Profile</span></button>
       <button id="btnSettings" class="btn btn-menu btn-slate" type="button"><img class="menu-icon-img" data-asset="icon-settings" alt=""><span data-i18n="settings">Settings</span></button>
     </nav>
-    <p class="menu-foot">Drag or use ◀ ▶ to move Sheru • Catch cash, gold &amp; diamonds • Dodge the Tax Man!</p>
     </div>
   </section>
 
@@ -120,6 +117,10 @@
 
     <div class="hud" aria-live="off">
       <div class="hud-row">
+        <div class="hud-player">
+          <img id="hudAvatarImg" alt="">
+          <span class="hud-player-text"><b id="hudPlayerName">SheruFan</b><small id="hudPlayerLevel">Lv. 1</small></span>
+        </div>
         <div class="hud-chip hud-score-chip">
           <span class="hud-label">SCORE</span>
           <span id="hudScore" class="hud-value">0</span>
@@ -165,7 +166,7 @@
       <div class="progress-track"><div id="upgradeProgressFill" class="progress-fill"></div></div>
       <div id="upgradeProgressText" class="progress-text">0 / 500</div>
     </div>
-    <h3 class="section-title">Outfits — tap an unlocked outfit to wear it</h3>
+    <h3 class="section-title">OUTFITS</h3>
     <div id="outfitGrid" class="outfit-grid"></div>
   </section>
 
@@ -228,7 +229,7 @@
       <div class="daily-flame">🔥</div>
       <div>
         <div id="dailyStreak" class="daily-streak">0 day streak</div>
-        <div class="daily-sub">Come back every day — Day 7 pays the biggest bag!</div>
+        <div class="daily-sub">DAY 7 = BIGGEST BAG!</div>
       </div>
     </div>
     <div id="dailyGrid" class="daily-grid"></div>
@@ -338,7 +339,7 @@
       <h3>ℹ️ About</h3>
       <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
       Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
-      Version <span id="appVersion">1.2.0</span></p>
+      Version <span id="appVersion">1.3.0</span></p>
     </div>
 
     <button id="btnReset" class="btn btn-big btn-red" type="button">🗑️ Reset Progress</button>
@@ -348,22 +349,22 @@
   <div id="overlay-modes" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Choose game mode">
     <div class="overlay-card">
       <button id="btnCloseModes" class="btn btn-close" type="button" aria-label="Close">✕</button>
-      <h2 class="overlay-title">🎮 Choose Your Mode</h2>
+      <h2 class="overlay-title">CHOOSE MODE</h2>
       <button class="mode-card mode-classic" type="button" data-mode-kind="classic">
         <span class="mode-icon"><svg class="icon-svg"><use href="#i-coin"/></svg></span>
-        <span class="mode-text"><b>Classic</b><small>Endless catching. 3 hearts — dodge the Tax Man and climb from beggar to billionaire!</small></span>
+        <span class="mode-text"><b>Classic</b><small>3 hearts. Dodge the Tax Man!</small></span>
       </button>
       <button class="mode-card mode-time" type="button" data-mode-kind="time">
         <span class="mode-icon"><svg class="icon-svg"><use href="#i-clock"/></svg></span>
-        <span class="mode-text"><b>Time Challenge • 60s</b><small>60 seconds on the clock. Catch as much money as you can before time runs out!</small></span>
+        <span class="mode-text"><b>Time Challenge • 60s</b><small>60 seconds. Catch everything!</small></span>
       </button>
       <button class="mode-card mode-gold" type="button" data-mode-kind="goldrush">
         <span class="mode-icon"><svg class="icon-svg"><use href="#i-coin"/></svg></span>
-        <span class="mode-text"><b>Gold Rush • 45s</b><small>45 seconds of raining gold! Coins and diamonds everywhere — grab the fortune!</small></span>
+        <span class="mode-text"><b>Gold Rush • 45s</b><small>45 seconds of raining gold!</small></span>
       </button>
       <button class="mode-card mode-survival" type="button" data-mode-kind="survival">
         <span class="mode-icon"><svg class="icon-svg"><use href="#i-flame"/></svg></span>
-        <span class="mode-text"><b>Survival</b><small>Faster and faster, more Tax Men every wave. How long can Sheru survive?</small></span>
+        <span class="mode-text"><b>Survival</b><small>Faster. More Tax Men. Survive!</small></span>
       </button>
     </div>
   </div>
@@ -371,7 +372,7 @@
   <!-- ======================= OVERLAY: PAUSE ======================= -->
   <div id="overlay-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Paused">
     <div class="overlay-card narrow center">
-      <h2 class="overlay-title">⏸ Paused</h2>
+      <h2 class="overlay-title">PAUSED</h2>
       <button id="btnResume" class="btn btn-big btn-green" type="button">▶ Resume</button>
       <button id="btnRestart" class="btn btn-big btn-gold" type="button">🔁 Restart</button>
       <button id="btnPauseHome" class="btn btn-big btn-slate" type="button">🏠 Home</button>
@@ -381,7 +382,7 @@
   <!-- ======================= OVERLAY: LEVEL UP ======================= -->
   <div id="overlay-levelup" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Level up">
     <div class="overlay-card narrow center levelup-card"><div class="levelup-rays"></div><div id="levelupConfetti" class="confetti"></div>
-      <h2 class="overlay-title gold-text">🎉 LEVEL UP! 🎉</h2>
+      <h2 class="overlay-title gold-text">LEVEL UP!</h2>
       <img id="levelupCanvas" class="sheru-img levelup-sheru-img" alt="New Sheru outfit">
       <div id="levelupName" class="levelup-name">Hard Worker</div>
       <div id="levelupReward" class="levelup-reward">Reward: 🪙 100</div>
@@ -392,8 +393,8 @@
   <!-- ======================= OVERLAY: GAME OVER ======================= -->
   <div id="overlay-gameover" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Game over">
     <div class="overlay-card center">
-      <h2 class="overlay-title">🏁 Game Over</h2>
-      <div id="goNewBest" class="new-best hidden">🌟 NEW BEST SCORE! 🌟</div>
+      <h2 class="overlay-title">GAME OVER</h2>
+      <div id="goNewBest" class="new-best hidden">NEW BEST SCORE!</div>
       <div class="go-score-label">FINAL SCORE</div>
       <div id="goScore" class="go-score">0</div>
       <div class="go-grid">
@@ -416,7 +417,7 @@
   <div id="overlay-username" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Welcome">
     <div class="overlay-card narrow center">
       <div class="welcome-lion">🦁👑</div>
-      <h2 class="overlay-title">Welcome, Future King!</h2>
+      <h2 class="overlay-title">WELCOME, FUTURE KING!</h2>
       <p class="welcome-text">Sheru starts with nothing… but with your help he will catch money, collect gold and become the Ultimate Emperor. What should the world call you?</p>
       <input id="usernameInput" class="text-input center-input" type="text" maxlength="16" autocomplete="off" placeholder="Your username">
       <button id="btnStartUsername" class="btn btn-big btn-gold" type="button">▶ Start Playing</button>

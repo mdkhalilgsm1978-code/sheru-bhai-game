@@ -911,3 +911,98 @@ body{background:
 @media (prefers-reduced-motion:reduce){
   .hero-sheru,.shortcut img,.title-crown,.profile-sheru-img,.levelup-sheru-img{animation:none}
 }
+
+/* ================= v1.3.0 professional fix =================
+   Home fits ONE screen (grid, hero flexes). Compact reference-size
+   buttons. Game typography. Gameplay section full-screen fix. */
+.ambient-coins{display:none}
+body{font-weight:700}
+.btn,.screen-header h2,.section-title,.overlay-title,.mode-text b,
+.lb-head-title,.daily-streak,.profile-name,.upgrade-current{
+  text-transform:uppercase;letter-spacing:.05em}
+.coins-mirror,#hudScore,#hudCoins,.hud-time,.stats-xp-text,#topXpText{
+  font-variant-numeric:tabular-nums}
+
+/* ---- HOME: one screen, no scroll ---- */
+#screen-menu{overflow:hidden;padding:0}
+.home-content{
+  height:100dvh;display:grid;box-sizing:border-box;
+  grid-template-rows:auto auto minmax(0,1fr) auto auto;
+  padding:calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+          calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+}
+.top-bar{margin:0;gap:8px}
+.top-avatar{width:44px;height:44px;border-width:2.5px}
+.top-player{padding:4px 12px 4px 4px}
+.top-name-row{font-size:.92rem}
+.top-xp{font-size:.68rem;margin-top:2px}
+.top-xp-track{height:9px}
+.coin-img{width:26px;height:26px}
+.coin-plus{width:27px;height:27px}
+.top-coin-pill{font-size:.95rem;padding:4px 5px 4px 7px}
+.btn-blue-round{width:46px;height:46px;padding:8px}
+.menu-title-wrap{margin:0;line-height:0}
+.game-logo-img{display:block;margin:2px auto 0;width:min(80%,350px);
+  max-height:15.5dvh;object-fit:contain;
+  filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
+.hero-zone{display:grid;grid-template-columns:128px minmax(0,1fr) 84px;gap:4px;
+  align-items:center;min-height:0;height:100%;margin:0}
+.stats-card{width:128px;align-self:center;padding:10px 10px 9px;border-radius:18px}
+.stats-card-name{font-size:.9rem}
+.stats-level-pill{margin:5px 0 6px;padding:3px 13px;font-size:.86rem}
+.stats-line{font-size:.8rem;margin:5px 0;gap:6px}
+.stats-line img{width:22px;height:22px}
+.stats-xp-row{margin-top:7px}
+.stats-xp-text{font-size:.76rem;margin-top:4px}
+.stats-best{font-size:.72rem;margin-top:4px}
+.hero-center{height:100%;min-height:0;justify-content:flex-end}
+.hero-sheru{height:auto;max-height:calc(100% - 58px);width:auto;max-width:100%}
+.hero-shadow{width:64%;height:20px;margin-top:-12px}
+.showcase-pill{margin-top:5px;font-size:.68rem;padding:4px 11px}
+#screen-menu .online-badge{margin-top:5px;font-size:.68rem;padding:4px 10px}
+.hero-shortcuts{width:84px;gap:12px;align-self:center}
+.shortcut img{max-width:74px}
+.shortcut-ribbon{font-size:.66rem;padding:3px 9px;margin-top:-13px}
+.shortcut-label{font-size:.74rem;padding:4px 11px;margin-top:-10px}
+#screen-menu .btn-play{height:68px;min-height:68px;padding:0;margin:8px auto 10px;
+  width:min(84%,400px);font-size:1.95rem;letter-spacing:.14em;
+  display:flex;align-items:center;justify-content:center;gap:12px}
+.menu-grid{gap:10px}
+.btn-menu{height:64px;min-height:64px;padding:8px 14px;border-radius:17px;
+  font-size:.97rem;letter-spacing:.04em;gap:10px}
+.menu-icon-img{width:40px;height:40px}
+.menu-foot{display:none}
+
+/* ---- GAMEPLAY: section must fill screen (was position:relative +
+   height auto + overflow hidden => collapsed to 0, clipped all) ---- */
+.screen-game{position:absolute;inset:0;height:100%;padding:0;overflow:hidden;
+  background:linear-gradient(180deg,#4FA8E8,#9FD4F2 60%,#5E6B7A)}
+#gameCanvas{position:absolute;inset:0;width:100%;height:100%}
+.hud-player{display:flex;align-items:center;gap:7px;flex:0 1 auto;min-width:0;
+  background:linear-gradient(180deg,rgba(58,38,130,.94),rgba(30,20,84,.94));
+  border:2px solid rgba(255,215,0,.65);border-radius:999px;padding:3px 12px 3px 3px;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.35),0 8px 18px rgba(0,0,0,.45)}
+.hud-player img{width:40px;height:40px;border-radius:50%;object-fit:cover;
+  object-position:50% 8%;transform:scale(1.5);border:2.5px solid #FFD700;
+  background:radial-gradient(circle at 50% 30%,#FFE9A8,#B97E00)}
+.hud-player-text{display:flex;flex-direction:column;line-height:1.12;min-width:0}
+.hud-player-text b{font-size:.82rem;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:92px;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.hud-player-text small{font-size:.68rem;font-weight:900;color:#FFD98A}
+.hud-chip{padding:5px 8px;border-radius:16px}
+.btn-pause,.btn-sound{width:48px;min-height:48px}
+.btn-move{width:64px;height:64px;opacity:.95}
+.btn-move .icon-svg{width:30px;height:30px}
+.move-controls{bottom:calc(14px + var(--safe-bottom))}
+
+@media (max-height:700px){
+  .game-logo-img{max-height:12.5dvh;width:min(72%,300px)}
+  .hero-zone{grid-template-columns:118px minmax(0,1fr) 76px}
+  .stats-card{width:118px}
+  .hero-shortcuts{width:76px}
+  #screen-menu .btn-play{height:60px;min-height:60px;font-size:1.65rem;margin:6px auto 8px}
+  .btn-menu{height:58px;min-height:58px;font-size:.9rem}
+  .menu-icon-img{width:36px;height:36px}
+  .top-avatar{width:40px;height:40px}
+  .btn-blue-round{width:42px;height:42px}
+}
