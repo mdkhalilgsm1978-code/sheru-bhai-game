@@ -1068,7 +1068,7 @@
 
     // Mode select
     $('btnCloseModes').addEventListener('click', function () { sound('click'); hideOverlay('overlay-modes'); });
-    document.querySelectorAll('.mode-card').forEach(function (card) {
+    document.querySelectorAll('.mode-card-img, .mode-card, [data-mode-kind]').forEach(function (card) {
       card.addEventListener('click', function () {
         sound('click');
         startGame(card.getAttribute('data-mode-kind'));

@@ -1091,3 +1091,70 @@ body{font-weight:700}
   .top-gear{width:40px;height:40px}
 }
 @media (prefers-reduced-motion:reduce){.btn-play-img{animation:none}}
+
+/* ================= v1.4.1 layout fix =================
+   AI nav button images overlapped: grid rows were auto and the tall
+   (440x~320) button art sized the rows. Fixed row heights + contain. */
+.home-content{grid-template-rows:auto auto minmax(0,1fr) auto auto}
+.game-logo-img{width:min(78%,340px);max-height:14dvh;object-fit:contain}
+
+/* hero: freed space goes to Sheru */
+.hero-zone{grid-template-columns:128px minmax(0,1fr) 64px;min-height:0}
+.hero-center{min-height:0;overflow:visible}
+.hero-sheru{height:auto;width:auto;max-width:100%;
+  max-height:min(38dvh,calc(100% - 72px));object-fit:contain}
+.stats-card{width:128px;max-height:100%;padding:8px 9px;align-self:center}
+.stats-card-name{font-size:.85rem}
+.stats-level-pill{margin:4px 0 5px;padding:2px 11px;font-size:.8rem}
+.stats-line{font-size:12px;margin:4px 0;gap:5px;line-height:1.3}
+.stats-line img{width:19px;height:19px}
+.stats-xp-row{margin-top:6px}
+.stats-card .progress-track{height:10px}
+.stats-xp-text{font-size:12px;margin-top:3px}
+.stats-best{font-size:12px;margin-top:3px}
+.showcase-pill{margin-top:4px;font-size:.62rem;padding:3px 9px;
+  max-width:calc(100vw - 224px);white-space:normal;text-align:center;line-height:1.3}
+#screen-menu .online-badge{margin-top:4px;font-size:.62rem;padding:3px 9px}
+.hero-shortcuts{width:64px;gap:10px}
+.shortcut img{max-width:56px;max-height:56px;object-fit:contain}
+
+/* PLAY: capped, contained, centered */
+.btn-play-img{width:min(72%,300px);height:64px;max-height:64px;
+  margin:6px auto;justify-self:center;overflow:hidden;display:block}
+.btn-play-img img{display:block;width:100%;height:100%;object-fit:contain}
+
+/* nav: fixed rows, image contained, zero overflow */
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;
+  grid-template-rows:repeat(3,clamp(52px,8.5dvh,64px));gap:8px}
+.btn-nav-img{height:100%;width:100%;min-height:0;padding:0;background:none;
+  border:none;overflow:hidden;display:block}
+.btn-nav-img img{display:block;width:100%;height:100%;object-fit:contain}
+
+/* every other image button: constrained + contained */
+.img-btn{overflow:hidden}
+.img-btn img{display:block}
+.top-gear,.btn-back-img,.btn-hud-img{width:46px;height:46px;overflow:hidden}
+.coin-plus{width:28px;height:28px;overflow:hidden}
+.top-gear img,.btn-back-img img,.btn-hud-img img,.coin-plus img{
+  display:block;width:100%;height:100%;object-fit:contain}
+.btn-wide-img{width:min(76%,300px);max-height:64px;margin:8px auto;
+  display:block;overflow:hidden}
+.btn-wide-img img{display:block;width:100%;height:auto;max-height:64px;
+  object-fit:contain}
+.claim-btn{width:92px;max-height:44px;margin-bottom:9px;overflow:visible}
+.claim-btn img{display:block;width:100%;height:auto;max-height:36px;
+  object-fit:contain}
+.mode-grid{grid-auto-rows:auto}
+.mode-card-img{overflow:hidden;min-height:0}
+.mode-card-img img{display:block;width:100%;height:auto;
+  aspect-ratio:400/430;object-fit:contain}
+
+@media (max-height:700px){
+  .game-logo-img{width:min(72%,300px);max-height:12dvh}
+  .hero-zone{grid-template-columns:118px minmax(0,1fr) 58px}
+  .stats-card{width:118px}
+  .hero-shortcuts{width:58px}
+  .shortcut img{max-width:48px;max-height:48px}
+  .btn-play-img{width:min(68%,270px);height:56px;max-height:56px;margin:4px auto}
+  .showcase-pill{max-width:calc(100vw - 208px)}
+}

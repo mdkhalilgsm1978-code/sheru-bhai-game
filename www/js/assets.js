@@ -1,4 +1,4 @@
-/* SHERU BHAI — assets.js (v1.4.0 premium 3D art)
+/* SHERU BHAI — assets.js (v1.4.1 premium 3D art)
    AI-generated sprites/icons/backgrounds in www/assets/*.webp.
    In the single-file bundle, window.SB_ASSETS maps name -> data URI.
    Everything degrades gracefully: if an image fails to load, callers
