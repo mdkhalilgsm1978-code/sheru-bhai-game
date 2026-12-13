@@ -284,8 +284,12 @@
       <p id="profileDeviceAccount" class="device-account-line">Auto-detected on this device</p>
       <p class="device-account-line">🔑 Recovery code (save it! Restores progress after reinstall):</p>
       <p id="recoveryCode" class="device-account-line" style="word-break:break-all;font-weight:800">…</p>
-      <input id="restoreCodeInput" class="text-input" type="text" autocomplete="off" placeholder="Paste recovery code to restore">
-      <button id="btnRestoreAccount" class="btn btn-big btn-gold" type="button">Restore Account</button>
+      <div style="border:2px solid #FFD700;border-radius:14px;padding:12px;margin-top:10px;background:rgba(255,215,0,.08)">
+        <p class="device-account-line" style="font-weight:800">♻️ Old progress lost? Restore it here</p>
+        <p class="device-account-line">Paste your recovery code below and tap Restore — your coins, level and best score come back. Example format: SHERU5986-24033</p>
+        <input id="restoreCodeInput" class="text-input" type="text" autocomplete="off" autocapitalize="characters" placeholder="Paste recovery code here">
+        <button id="btnRestoreAccount" class="btn btn-big btn-gold" type="button">♻️ Restore My Progress</button>
+      </div>
     </div>
     <h3 class="section-title"><img class="title-icon" data-asset="set-book" alt=""> Your Stats</h3>
     <div id="statsGrid" class="stats-grid"></div>
@@ -358,7 +362,7 @@
       <img class="about-logo" data-asset="logo" alt="SHERU BHAI">
       <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
       Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
-      Version <span id="appVersion">1.7.0</span></p>
+      Version <span id="appVersion">1.7.1</span></p>
     </div>
 
     <button id="btnReset" class="btn btn-big btn-red btn-reset" type="button"><img class="title-icon" data-asset="set-reset" alt=""> Reset Progress</button>

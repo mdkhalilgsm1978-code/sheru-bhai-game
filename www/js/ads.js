@@ -41,13 +41,16 @@
   var lastError = '';
   var initAttempts = 0;
   var bannerRetryTimer = null;
+  var eventsWired = false;
+  var initStartedAt = 0;
+  var INIT_TIMEOUT_MS = 15000;
   var loadRetryTimers = {};
   function errText(e){ try{ return String((e&&e.message)||e||'unknown').slice(0,120);}catch(_){return 'unknown';} }
   function statusText(){
     if(!native) return 'Ads: Web (no ads)';
     if(!plugin) return 'Ads: Error: plugin not registered';
     if(lastError && !initialized) return 'Ads: Error: '+lastError;
-    if(!initialized) return 'Ads: Loading… (initializing)';
+    if(!initialized) return 'Ads: Loading… (initializing'+(initStartedAt?' '+Math.max(0,Math.round((Date.now()-initStartedAt)/1000))+'s':'')+')';
     if(ready.rewarded) return 'Ads: Ready'+(bannerVisible?' • Banner on':'');
     if(lastError) return 'Ads: Loading… ('+lastError+')';
     return 'Ads: Loading…';
@@ -106,7 +109,9 @@
   }
 
   function wireEvents() {
-    if (!plugin || typeof plugin.addListener !== 'function') return;
+    if (eventsWired || !plugin || typeof plugin.addListener !== 'function') return;
+    eventsWired = true;
+    plugin.addListener('initialized', function () { onInitSuccess(); });
     plugin.addListener('adLoaded', function (data) {
       if (!data) return;
       if (data.placementId === PLACEMENTS.rewarded) ready.rewarded = true;
@@ -133,26 +138,52 @@
     });
   }
 
+  function onInitSuccess() {
+    if (initialized) return;
+    initialized = true; lastError=''; initAttempts=0; initStartedAt=0;
+    preload('rewarded'); preload('interstitial');
+    if (bannerDesired) requestBanner();
+    emitChange();
+  }
+  /* If the SDK finished natively but the promise callback was lost,
+     polling getStatus recovers instead of hanging on 'initializing'. */
+  function pollNativeInit(deadline) {
+    if (initialized || !plugin || typeof plugin.getStatus !== 'function') return;
+    plugin.getStatus().then(function (st) {
+      if (st && st.initialized) { onInitSuccess(); return; }
+      if (Date.now() < deadline) setTimeout(function(){ pollNativeInit(deadline); }, 3000);
+    }).catch(function () {
+      if (Date.now() < deadline) setTimeout(function(){ pollNativeInit(deadline); }, 3000);
+    });
+  }
   function init() {
     plugin = detectPlugin();
     if (!native) return Promise.resolve(false); /* web: complete no-op */
     if (!plugin) { lastError='plugin not registered'; emitChange();
       if (initAttempts < 5) { initAttempts++; setTimeout(function(){ initPromise=null; init(); }, 5000*initAttempts); }
       return Promise.resolve(false); }
-    if (initPromise) return initPromise;
+    if (initialized) return Promise.resolve(true);
+    if (initPromise) return initPromise; /* single-flight */
     wireEvents();
-    initPromise = plugin.initialize({ gameId: GAME_ID, testMode: ADS_TEST_MODE })
-      .then(function () {
-        initialized = true; lastError=''; initAttempts=0;
-        preload('rewarded');
-        preload('interstitial');
-        if (bannerDesired) requestBanner();
-        emitChange();
-        return true;
+    initStartedAt = Date.now(); lastError=''; emitChange();
+    var tick = setInterval(function(){ if(!initialized) emitChange(); else clearInterval(tick); }, 1000);
+    var nativeInit;
+    try { nativeInit = plugin.initialize({ gameId: GAME_ID, testMode: ADS_TEST_MODE }); }
+    catch (e) { nativeInit = Promise.reject(e); }
+    pollNativeInit(Date.now() + INIT_TIMEOUT_MS);
+    var timed = Promise.race([
+      Promise.resolve(nativeInit),
+      new Promise(function (_, reject) {
+        setTimeout(function(){ reject(new Error('init timeout — retrying')); }, INIT_TIMEOUT_MS);
+      })
+    ]);
+    initPromise = timed.then(function () {
+        clearInterval(tick); initPromise = null; onInitSuccess(); return true;
       })
       .catch(function (err) {
+        clearInterval(tick);
         console.warn('[SheruBhai] Unity Ads init failed', err);
-        initialized = false; lastError = errText(err); initPromise = null;
+        initialized = false; lastError = errText(err); initPromise = null; initStartedAt = 0;
         emitChange();
         initAttempts++;
         var wait = Math.min(60000, 5000 * Math.pow(2, initAttempts - 1));

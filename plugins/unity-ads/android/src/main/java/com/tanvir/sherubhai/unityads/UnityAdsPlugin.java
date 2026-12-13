@@ -20,7 +20,12 @@ import com.unity3d.services.banners.BannerErrorInfo;
 import com.unity3d.services.banners.BannerView;
 import com.unity3d.services.banners.UnityBannerSize;
 
+import android.os.Handler;
+import android.os.Looper;
+
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +53,11 @@ public class UnityAdsPlugin extends Plugin {
     private static final String TAG = "SheruUnityAds";
 
     private boolean initialized = false;
+    private boolean initInFlight = false;
+    private final List<PluginCall> pendingInitCalls = new ArrayList<>();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable initTimeoutRunnable = null;
+    private static final long INIT_TIMEOUT_MS = 20000;
     private final Set<String> loadedPlacements = new HashSet<>();
     private final Set<String> loadingPlacements = new HashSet<>();
     private final Map<String, PluginCall> pendingShowCalls = new HashMap<>();
@@ -81,43 +91,111 @@ public class UnityAdsPlugin extends Plugin {
             call.reject("No activity available");
             return;
         }
-        call.setKeepAlive(true);
+        synchronized (this) {
+            if (initInFlight) {
+                // Single-flight: join the running attempt, never call
+                // UnityAds.initialize twice concurrently (SDK drops the
+                // second listener, which can hang JS forever).
+                call.setKeepAlive(true);
+                pendingInitCalls.add(call);
+                Log.i(TAG, "initialize joined in-flight attempt");
+                return;
+            }
+            initInFlight = true;
+            call.setKeepAlive(true);
+            pendingInitCalls.add(call);
+        }
+        // Watchdog: if the SDK callback never fires, fail the calls so JS
+        // can show the error and retry with a fresh initialize.
+        initTimeoutRunnable = new Runnable() {
+            @Override public void run() {
+                List<PluginCall> pending;
+                synchronized (UnityAdsPlugin.this) {
+                    if (!initInFlight) return;
+                    if (UnityAds.isInitialized()) { completeInit(); return; }
+                    initInFlight = false;
+                    pending = new ArrayList<>(pendingInitCalls);
+                    pendingInitCalls.clear();
+                }
+                Log.w(TAG, "Unity Ads init timeout after " + INIT_TIMEOUT_MS + "ms");
+                JSObject data = new JSObject();
+                data.put("error", "TIMEOUT");
+                data.put("message", "init timeout — retrying");
+                notifyListeners("initializationFailed", data);
+                for (PluginCall c : pending) {
+                    c.reject("init timeout — retrying");
+                    c.setKeepAlive(false);
+                }
+            }
+        };
+        mainHandler.postDelayed(initTimeoutRunnable, INIT_TIMEOUT_MS);
         activity.runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 try {
+                    UnityAds.setDebugMode(testMode);
+                    Log.i(TAG, "UnityAds.initialize gameId=" + gameId + " testMode=" + testMode
+                        + " sdk=" + UnityAds.getVersion());
                     UnityAds.initialize(activity, gameId, testMode,
                         new IUnityAdsInitializationListener() {
                             @Override
                             public void onInitializationComplete() {
-                                initialized = true;
-                                Log.i(TAG, "Unity Ads initialized (testMode=" + testMode + ")");
-                                JSObject ret = new JSObject();
-                                ret.put("initialized", true);
-                                ret.put("version", UnityAds.getVersion());
-                                call.resolve(ret);
-                                call.setKeepAlive(false);
-                                notifyListeners("initialized", ret);
+                                completeInit();
                             }
-
                             @Override
                             public void onInitializationFailed(
                                     UnityAds.UnityAdsInitializationError error, String message) {
-                                Log.w(TAG, "Unity Ads init failed: " + error + " " + message);
-                                call.reject("Unity Ads init failed: " + error + " " + message);
-                                call.setKeepAlive(false);
-                                JSObject data = new JSObject();
-                                data.put("error", String.valueOf(error));
-                                data.put("message", message);
-                                notifyListeners("initializationFailed", data);
+                                failInit("Unity Ads init failed: " + error + " " + message,
+                                         String.valueOf(error), message);
                             }
                         });
                 } catch (Exception e) {
-                    call.reject("Unity Ads init exception: " + e.getMessage());
-                    call.setKeepAlive(false);
+                    failInit("Unity Ads init exception: " + e.getMessage(), "EXCEPTION", e.getMessage());
                 }
             }
         });
+    }
+
+    private void completeInit() {
+        List<PluginCall> pending;
+        synchronized (this) {
+            initialized = true;
+            initInFlight = false;
+            pending = new ArrayList<>(pendingInitCalls);
+            pendingInitCalls.clear();
+        }
+        if (initTimeoutRunnable != null) mainHandler.removeCallbacks(initTimeoutRunnable);
+        Log.i(TAG, "Unity Ads initialized");
+        JSObject ret = new JSObject();
+        ret.put("initialized", true);
+        ret.put("version", UnityAds.getVersion());
+        notifyListeners("initialized", ret);
+        for (PluginCall c : pending) { c.resolve(ret); c.setKeepAlive(false); }
+    }
+
+    private void failInit(String rejectMsg, String error, String message) {
+        List<PluginCall> pending;
+        synchronized (this) {
+            initInFlight = false;
+            pending = new ArrayList<>(pendingInitCalls);
+            pendingInitCalls.clear();
+        }
+        if (initTimeoutRunnable != null) mainHandler.removeCallbacks(initTimeoutRunnable);
+        Log.w(TAG, rejectMsg);
+        JSObject data = new JSObject();
+        data.put("error", error);
+        data.put("message", message);
+        notifyListeners("initializationFailed", data);
+        for (PluginCall c : pending) { c.reject(rejectMsg); c.setKeepAlive(false); }
+    }
+
+    @PluginMethod
+    public void getStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("initialized", initialized || UnityAds.isInitialized());
+        ret.put("initInFlight", initInFlight);
+        ret.put("version", UnityAds.getVersion());
+        call.resolve(ret);
     }
 
     /* -------------------------------------------------- load / show ads */
