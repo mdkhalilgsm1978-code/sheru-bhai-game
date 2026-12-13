@@ -943,6 +943,9 @@
   function dailyInfo() {
     var daily = state.daily || { lastClaimDate: null, streak: 0, dayIndex: 0 };
     var today = todayKey(0), yesterday = todayKey(-1);
+    if (daily.lastClaimDate && daily.lastClaimDate > today) {
+      return { claimable: true, todayIndex: daily.dayIndex || 0, claimedThrough: -1, streak: daily.streak || 0 };
+    }
     if (daily.lastClaimDate === today) {
       return { claimable: false, todayIndex: daily.dayIndex || 0, claimedThrough: daily.dayIndex || 0, streak: daily.streak || 0 };
     }
@@ -969,9 +972,11 @@
     }).join('');
     var btn = $('btnClaimDaily');
     btn.disabled = !info.claimable;
-    btn.textContent = info.claimable
-      ? '🎁 Claim Day ' + (info.todayIndex + 1) + ' — 🪙 ' + fmt(rewards[info.todayIndex])
-      : '✓ Claimed — come back tomorrow!';
+    btn.classList.toggle('is-claimed', !info.claimable);
+    var lbl = $('btnClaimDailyLabel');
+    if (lbl) lbl.textContent = info.claimable
+      ? 'Claim Day ' + (info.todayIndex + 1) + ' — ' + fmt(rewards[info.todayIndex]) + ' Coins'
+      : 'Claimed — Come Back Tomorrow';
     $('dailyMessage').textContent = info.claimable
       ? 'Claim today to keep your streak alive!'
       : 'Your next reward unlocks tomorrow. Sheru believes in you! 🦁';
@@ -988,7 +993,7 @@
       streak: wasConsecutive ? (state.daily.streak || 0) + 1 : 1,
       dayIndex: info.todayIndex
     };
-    claimRewardCoins(reward, 'mission'); // coins only, never lifetimeCoins
+    claimRewardCoins(reward, 'daily'); // coins only, never lifetimeCoins
     toast('🎁 Daily reward claimed: +' + fmt(reward) + ' coins! 🔥 ' + state.daily.streak + ' day streak');
     renderDaily();
   }
@@ -1356,7 +1361,7 @@
     });
 
     // Daily
-    $('btnClaimDaily').addEventListener('click', claimDaily);
+    wireTapButton($('btnClaimDaily'), claimDaily);
     $('btnAdFreeCoins').addEventListener('click', function () {
       sound('click');
       if (freeCoinsWaitMs() > 0) return;

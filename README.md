@@ -1,7 +1,7 @@
 # 🦁👑 SHERU BHAI: From Beggar to Billionaire
 
 
-**Version 1.6.0** — device account (one account per device, auto-detected, no Gmail/Google sign-in) with cloud save to `players/{uid}`; includes v1.4.3 pause fix.
+**Version 1.6.1** — device account (one account per device, auto-detected, no Gmail/Google sign-in) with cloud save to `players/{uid}`; includes v1.4.3 pause fix.
 
 **Version 1.4.3** — premium AI 3D art: 10 outfit sprites, mansion home + street gameplay backgrounds, glossy icon/item/power-up sprites, Tax Man villain, reference-matched home screen.
 **Catch Money. Collect Gold. Upgrade Your Life. Become the King!**

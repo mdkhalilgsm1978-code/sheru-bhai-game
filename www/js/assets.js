@@ -1,4 +1,4 @@
-/* SHERU BHAI — assets.js (v1.6.0 premium 3D art)
+/* SHERU BHAI — assets.js (v1.6.1 premium 3D art)
    AI-generated sprites/icons/backgrounds in www/assets/*.webp.
    In the single-file bundle, window.SB_ASSETS maps name -> data URI.
    Everything degrades gracefully: if an image fails to load, callers
@@ -18,6 +18,7 @@
     'btn-upgrade', 'btn-missions', 'btn-leaderboard', 'btn-daily',
     'btn-profile', 'btn-settings', 'btn-play', 'btn-pause', 'btn-back',
     'btn-plus', 'btn-gear', 'btn-claim', 'btn-again',
+    'btn-resume', 'btn-restart', 'btn-home',
     'set-music', 'set-sfx', 'set-vibration', 'set-graphics',
     'set-language', 'set-trophy', 'set-book', 'set-reset',
     'mode-classic', 'mode-time', 'mode-goldrush', 'mode-survival'
@@ -75,9 +76,17 @@
     NAMES.forEach(load);
   }
 
+  /* Voice chant mp3 (not an image — kept out of NAMES/preload). */
+  function chantUrl() {
+    if (window.SB_ASSETS && window.SB_ASSETS['sheru-chant']) {
+      return window.SB_ASSETS['sheru-chant'];
+    }
+    return 'assets/sheru-chant.mp3';
+  }
+
   SB.assets = {
     url: url, img: img, sheru: sheru, sheruUrl: sheruUrl,
-    applyDom: applyDom, preload: preload, names: NAMES.slice()
+    applyDom: applyDom, preload: preload, chantUrl: chantUrl, names: NAMES.slice()
   };
   preload();
 })();

@@ -84,6 +84,8 @@
       goldFlash: 0,
       taxWarnT: 0,
       catchSquashT: 0,
+      combo: 0,            /* consecutive good catches (SFX pitch) */
+      comboTimer: 0,
       onResize: null,
       onVisibility: null,
       onPageHide: null,
@@ -110,7 +112,7 @@
     };
     window.addEventListener('pagehide', S.onPageHide);
 
-    if (SB.audio) SB.audio.initOnGesture();
+    if (SB.audio) { SB.audio.initOnGesture(); if (SB.audio.startChant) SB.audio.startChant(); }
     emitHud();
     S.rafId = requestAnimationFrame(frame);
   }
@@ -151,16 +153,21 @@
     if (S.onPageHide) window.removeEventListener('pagehide', S.onPageHide);
     S.running = false;
     S = null;
+    if (SB.audio && SB.audio.stopChant) SB.audio.stopChant();
   }
 
   function pause() {
-    if (S && !S.ended) S.paused = true;
+    if (S && !S.ended) {
+      S.paused = true;
+      if (SB.audio && SB.audio.pauseChant) SB.audio.pauseChant();
+    }
   }
 
   function resume() {
     if (S && !S.ended) {
       S.paused = false;
       S.lastTs = 0; /* avoid a dt jump after pausing */
+      if (SB.audio && SB.audio.resumeChant) SB.audio.resumeChant();
     }
   }
 
@@ -240,7 +247,10 @@
 
   function spawnItem(def, powerupName) {
     if (S.items.length >= MAX_ITEMS) return;
-    if (def.kind === 'tax') S.taxWarnT = 1.6; /* Tax Man peeks in */
+    if (def.kind === 'tax') {
+      if (S.taxWarnT <= 0 && SB.audio) SB.audio.play('taxwarn');
+      S.taxWarnT = 1.6; /* Tax Man peeks in */
+    }
     var size = def.size * itemScale();
     S.items.push({
       def: def,
@@ -314,6 +324,10 @@
     if (S.goldFlash > 0) S.goldFlash = Math.max(0, S.goldFlash - dt * 2.6);
     if (S.taxWarnT > 0) S.taxWarnT = Math.max(0, S.taxWarnT - dt);
     if (S.catchSquashT > 0) S.catchSquashT = Math.max(0, S.catchSquashT - dt);
+    if (S.comboTimer > 0) {
+      S.comboTimer -= dt;
+      if (S.comboTimer <= 0) S.combo = 0;
+    }
 
     /* Movement: buttons/keys move the target, drag sets it directly. */
     if (S.moveDir !== 0) {
@@ -407,7 +421,7 @@
       }
       if (item.y - item.size > gy + S.H * 0.04) {
         S.items.splice(i, 1);
-        if (item.def.kind !== 'tax') spawnDust(item.x, gy);
+        if (item.def.kind !== 'tax') { spawnDust(item.x, gy); S.combo = 0; }
       }
     }
   }
@@ -463,9 +477,17 @@
                             ['#7dff8a', '#c8ffd0', '#ffd94d'],
       def.kind === 'rare' ? 26 : 14);
 
+    S.combo = Math.min(12, S.combo + 1);
+    S.comboTimer = 2.5;
     if (SB.audio) {
-      SB.audio.play(def.type === 'diamond' || def.type === 'chest' ? 'diamond' :
-                    def.kind === 'gold' || def.kind === 'rare' ? 'gold' : 'coin');
+      var sfxName =
+        def.type === 'diamond' ? 'diamond' :
+        def.type === 'chest' ? 'chest' :
+        def.type === 'mystery' ? 'mystery' :
+        def.type === 'goldbar' ? 'goldbar' :
+        def.type === 'goldcoin' ? 'coin' :
+        def.kind === 'money' ? 'banknote' : 'coin';
+      SB.audio.play(sfxName, { combo: S.combo });
     }
 
     checkLevelUp();
@@ -499,6 +521,7 @@
     buzz([70, 40, 70]);
     addFloater(drawX, catchY, '-$' + amount + ' TAX!', '#ff6b6b', 26);
     burst(drawX, catchY, ['#ff6b6b', '#c81e3a', '#ffb36b'], 16);
+    S.combo = 0;
     if (SB.audio) SB.audio.play('tax');
     if (S.callbacks.onTax) safeCall(S.callbacks.onTax, amount, false);
 
@@ -517,6 +540,7 @@
     if (!S || S.ended) return;
     if (S.reviveUsed || !S.callbacks.onReviveOffer) { endGame(false); return; }
     S.revivePause = true;
+    if (SB.audio && SB.audio.pauseChant) SB.audio.pauseChant();
     var settled = false;
     var accept = function () {
       if (settled || !S || S.ended) return false;
@@ -530,7 +554,10 @@
       S.lastTs = 0;
       burst(S.playerX, groundY() - playerH() * 0.8,
         ['#ff8ab0', '#ffd94d', '#ffffff'], 34);
-      if (SB.audio) SB.audio.play('powerup');
+      if (SB.audio) {
+        SB.audio.play('revive');
+        if (SB.audio.resumeChant) SB.audio.resumeChant();
+      }
       emitHud();
       return true;
     };
@@ -581,7 +608,11 @@
     S.levelUpPause = true;
     burst(S.playerX, groundY() - playerH() * 0.8,
       ['#ffd94d', '#ff8ab0', '#8ad8ff', '#a8ffb0', '#ffffff'], 60);
-    if (SB.audio) SB.audio.play('levelup');
+    if (SB.audio) {
+      SB.audio.play('levelup');
+      if (SB.audio.pauseChant) SB.audio.pauseChant();
+      if (SB.audio.chantOnLevelUp) SB.audio.chantOnLevelUp();
+    }
     if (SB.storage) SB.storage.save(st);
     emitHud();
 
@@ -593,6 +624,7 @@
       S.mood = 'idle';
       S.moodTimer = 0;
       S.lastTs = 0;
+      if (SB.audio && SB.audio.resumeChant) SB.audio.resumeChant();
     };
     if (S.callbacks.onLevelUp) {
       safeCall(S.callbacks.onLevelUp, newLevel, reward, resumeFn);
@@ -619,7 +651,10 @@
     }
     updateLiveBest(true);
     if (SB.storage) SB.storage.save(st);
-    if (SB.audio && !abandoned) SB.audio.play(completed ? 'victory' : 'gameover');
+    if (SB.audio) {
+      if (SB.audio.stopChant) SB.audio.stopChant();
+      if (!abandoned) SB.audio.play(completed ? 'victory' : 'gameover');
+    }
 
     var result = {
       sessionId: S.sessionId,
@@ -792,7 +827,18 @@
         ctx.fillStyle = 'rgba(120,200,255,0.16)'; ctx.fill();
         ctx.strokeStyle = 'rgba(140,220,255,0.85)'; ctx.lineWidth = 3; ctx.stroke();
       }
+      /* Bright Sheru: soft gold glow + brightness lift so fur/face
+         reads light golden-white, never a dark silhouette. */
+      var glow = ctx.createRadialGradient(0, -ph * 0.55, ph * 0.08, 0, -ph * 0.55, ph * 0.62);
+      glow.addColorStop(0, 'rgba(255,236,180,0.42)');
+      glow.addColorStop(1, 'rgba(255,236,180,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(0, -ph * 0.55, pw * 0.72, ph * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      try { ctx.filter = 'brightness(1.14) saturate(1.06)'; } catch (e) { /* older WebView */ }
       ctx.drawImage(spr, -pw / 2, -ph, pw, ph);
+      try { ctx.filter = 'none'; } catch (e) { /* ignore */ }
       ctx.restore();
     } else if (SB.character) {
       SB.character.draw(ctx, S.playerX, groundY(), playerH(), outfit, {

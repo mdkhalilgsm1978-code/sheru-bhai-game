@@ -4,9 +4,12 @@ import base64, json, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WWW = ROOT / 'www'
 def datauri(p):
-    mime = 'image/webp' if p.suffix == '.webp' else 'image/png'
+    mime = {'webp': 'image/webp', 'png': 'image/png', 'mp3': 'audio/mpeg'}[p.suffix.lstrip('.')]
     return f"data:{mime};base64," + base64.b64encode(p.read_bytes()).decode()
 assets = {p.stem: datauri(p) for p in sorted((WWW/'assets').glob('*.webp'))}
+chant = WWW/'assets'/'sheru-chant.mp3'
+if chant.exists():
+    assets['sheru-chant'] = datauri(chant)
 html = (WWW/'index.html').read_text()
 css = (WWW/'css/style.css').read_text()
 css = css.replace('url("../assets/home-bg.webp")', f'url("{assets["home-bg"]}")')

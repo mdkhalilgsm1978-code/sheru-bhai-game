@@ -382,6 +382,14 @@ public class UnityAdsPlugin extends Plugin {
                         }
 
                         @Override
+                        public void onBannerShown(BannerView view) {
+                            Log.i(TAG, "Banner shown: " + bannerPlacementId);
+                            JSObject data = new JSObject();
+                            data.put("placementId", bannerPlacementId);
+                            notifyListeners("bannerShown", data);
+                        }
+
+                        @Override
                         public void onBannerFailedToLoad(BannerView view, BannerErrorInfo errorInfo) {
                             String message = errorInfo != null ? errorInfo.errorMessage : "unknown";
                             Log.w(TAG, "Banner failed: " + message);

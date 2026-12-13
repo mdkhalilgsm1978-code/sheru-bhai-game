@@ -43,6 +43,9 @@ repositories {
 
 dependencies {
     implementation project(':capacitor-android')
+    // Capacitor 6 Plugin.getActivity() returns AppCompatActivity; without
+    // this on the compile classpath javac cannot access that class.
+    implementation 'androidx.appcompat:appcompat:1.6.1'
     // Unity Ads Android SDK. 4.12.5 is a stable 4.x known to build
     // cleanly against Capacitor 6 (compileSdk 34 / AGP 8.2).
     implementation 'com.unity3d.ads:unity-ads:4.12.5'
