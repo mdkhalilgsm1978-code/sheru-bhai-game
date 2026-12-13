@@ -1158,3 +1158,16 @@ body{font-weight:700}
   .btn-play-img{width:min(68%,270px);height:56px;max-height:56px;margin:4px auto}
   .showcase-pill{max-width:calc(100vw - 208px)}
 }
+
+/* ================= v1.4.2 gameplay controls above canvas =================
+   .hud/.move-controls are pointer-events:none so drag reaches the canvas;
+   every actual button inside them MUST opt back in (btnPause/btnSound
+   lost this when they became .img-btn.btn-hud-img, so pause never fired). */
+#gameCanvas{z-index:0}
+.hud{z-index:10}
+.move-controls{z-index:10}
+.powerup-banner{z-index:9;pointer-events:none}
+.hud button,.move-controls button,.btn-hud-img,.btn-move{
+  pointer-events:auto;position:relative;z-index:11;cursor:pointer;
+  touch-action:manipulation}
+.hud button img,.move-controls button img,.btn-move svg{pointer-events:none}

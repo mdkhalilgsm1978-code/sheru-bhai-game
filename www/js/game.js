@@ -83,7 +83,9 @@
       taxWarnT: 0,
       catchSquashT: 0,
       onResize: null,
-      onVisibility: null
+      onVisibility: null,
+      onPageHide: null,
+      lastBestSaveAt: 0
     };
 
     resize();
@@ -92,6 +94,7 @@
     S.onResize = function () { resize(); };
     window.addEventListener('resize', S.onResize);
     S.onVisibility = function () {
+      if (document.hidden && S && S.running && !S.ended) finalizeBest();
       if (document.hidden && S && S.running && !S.paused && !S.ended) {
         pause();
         if (S.callbacks.onAutoPause) {
@@ -100,6 +103,10 @@
       }
     };
     document.addEventListener('visibilitychange', S.onVisibility);
+    S.onPageHide = function () {
+      if (S && S.running && !S.ended) finalizeBest();
+    };
+    window.addEventListener('pagehide', S.onPageHide);
 
     if (SB.audio) SB.audio.initOnGesture();
     emitHud();
@@ -139,6 +146,7 @@
     if (S.rafId) cancelAnimationFrame(S.rafId);
     if (S.onResize) window.removeEventListener('resize', S.onResize);
     if (S.onVisibility) document.removeEventListener('visibilitychange', S.onVisibility);
+    if (S.onPageHide) window.removeEventListener('pagehide', S.onPageHide);
     S.running = false;
     S = null;
   }
@@ -168,6 +176,40 @@
 
   function isRunning() {
     return !!(S && S.running && !S.ended);
+  }
+
+  function isPaused() {
+    return !!(S && S.paused);
+  }
+
+  /* Live best-score tracking: Home "Best" must reflect the current run
+     even if the player reloads/closes mid-game, not only at game over.
+     Updates state.bestScore/bestByMode in memory the moment the score
+     passes them; persists at most every 2s (the periodic save also
+     carries it), or immediately when forced (hide/pagehide/finish). */
+  function updateLiveBest(force) {
+    if (!S || !S.state) return false;
+    var st = S.state;
+    var score = Math.max(0, Math.floor(S.score) || 0);
+    var changed = false;
+    if (score > (Number(st.bestScore) || 0)) { st.bestScore = score; changed = true; }
+    if (!st.bestByMode || typeof st.bestByMode !== 'object') st.bestByMode = {};
+    if (score > (Number(st.bestByMode[S.mode]) || 0)) {
+      st.bestByMode[S.mode] = score; changed = true;
+    }
+    var now = Date.now();
+    if (changed && (force || now - S.lastBestSaveAt >= 2000)) {
+      S.lastBestSaveAt = now;
+      if (SB.storage) SB.storage.save(st);
+    }
+    return changed;
+  }
+
+  /* Reload/close/tab-switch mid-game: lock in the best score + save. */
+  function finalizeBest() {
+    if (!S || !S.state) return;
+    updateLiveBest(true);
+    if (SB.storage) SB.storage.save(S.state);
   }
 
   /* ---------------- spawning ---------------- */
@@ -305,6 +347,7 @@
     S.saveTimer += dt;
     if (S.saveTimer >= 2) {
       S.saveTimer = 0;
+      updateLiveBest(false);
       if (SB.storage) SB.storage.save(S.state);
     }
   }
@@ -387,6 +430,7 @@
     var gained = value * (S.timers.double > 0 ? 2 : 1);
 
     S.score += gained;
+    updateLiveBest(false);
     S.coinsCollected += gained;
     S.itemsCollected++;
     if (def.kind === 'money') S.banknotes++;
@@ -526,6 +570,7 @@
     if (S.rafId) cancelAnimationFrame(S.rafId);
     if (S.onResize) window.removeEventListener('resize', S.onResize);
     if (S.onVisibility) document.removeEventListener('visibilitychange', S.onVisibility);
+    if (S.onPageHide) window.removeEventListener('pagehide', S.onPageHide);
 
     var st = S.state;
     /* NOTE: stats.gamesPlayed is incremented by the UI in onGameOver;
@@ -533,6 +578,7 @@
     if (st.stats && S.taxHits === 0) {
       st.stats.noTaxGames = (st.stats.noTaxGames || 0) + 1;
     }
+    updateLiveBest(true);
     if (SB.storage) SB.storage.save(st);
     if (SB.audio && !abandoned) SB.audio.play(completed ? 'victory' : 'gameover');
 
@@ -1236,6 +1282,13 @@
     resume: resume,
     setMove: setMove,
     dragTo: dragTo,
-    isRunning: isRunning
+    isRunning: isRunning,
+    isPaused: isPaused,
+    syncBest: finalizeBest,
+    _debug: {
+      session: function () { return S; },
+      onCatch: onCatch,
+      updateLiveBest: updateLiveBest
+    }
   };
 })();
