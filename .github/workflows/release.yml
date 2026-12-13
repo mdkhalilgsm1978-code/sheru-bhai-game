@@ -1,14 +1,14 @@
 name: Sheru Bhai CI
 on:
-  push:
-    branches: [main]
-    paths: ['sheru-bhai-src.zip']
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version (e.g. 1.0.0)'
+        description: Version
         required: true
-        default: '1.0.0'
+        default: 1.6.0
+  push:
+    paths:
+      - 'sheru-bhai-src.zip'
 permissions:
   contents: write
 jobs:
@@ -64,12 +64,32 @@ jobs:
           IFS='.' read -r A B C <<< "$VERSION"
           CODE=$((A*10000+B*100+C))
           sed -i "s/versionCode [0-9]*/versionCode $CODE/" android/app/build.gradle
-          sed -i "s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          sed -i "s/versionName \".*\"/versionName \"$VERSION\"/" android/app/build.gradle
           grep -E 'versionCode|versionName' android/app/build.gradle
-      - name: Fixed signing key
+      - name: Explicit signing config (fixed keystore)
         run: |
-          mkdir -p ~/.android
-          cp signing/debug.keystore ~/.android/debug.keystore
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('android/app/build.gradle')
+          s = p.read_text()
+          block = """
+              signingConfigs {
+                  debug {
+                      storeFile file('../../signing/debug.keystore')
+                      storePassword 'android'
+                      keyAlias 'androiddebugkey'
+                      keyPassword 'android'
+                      storeType 'JKS'
+                  }
+              }
+          """
+          if 'signingConfigs' not in s:
+              s = s.replace('android {', 'android {' + block, 1)
+              if 'signingConfig signingConfigs.debug' not in s:
+                  s = s.replace('buildTypes {', 'buildTypes {\n        debug {\n            signingConfig signingConfigs.debug\n        }', 1)
+              p.write_text(s)
+          print(p.read_text())
+          PY
       - name: Build APK
         run: cd android && ./gradlew assembleDebug --stacktrace
       - name: Publish release
