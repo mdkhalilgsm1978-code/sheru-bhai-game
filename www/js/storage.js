@@ -63,7 +63,7 @@
       missions: { date: '', progress: {}, claimed: {} },
       achievements: { unlocked: {}, claimed: {} },
       daily: { lastClaimDate: '', streak: 0, dayIndex: 0 },
-      settings: { music: true, sfx: true },
+      settings: { music: true, sfx: true, vibration: true, graphics: 'high', language: 'en' },
       records: {
         daily: { key: '', score: 0 },
         weekly: { key: '', score: 0 },

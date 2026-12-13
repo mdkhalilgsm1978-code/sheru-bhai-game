@@ -97,9 +97,20 @@
     var torsoBotW = H * 0.275;
 
     ctx.save();
-    /* Soft ground shadow (not rotated with the body). */
-    ellipse(ctx, cx, groundY + H * 0.012, H * 0.24, H * 0.035);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    /* Layered soft ground shadow (not rotated with the body). */
+    ellipse(ctx, cx, groundY + H * 0.014, H * 0.27, H * 0.042);
+    ctx.fillStyle = 'rgba(10,6,30,0.20)';
+    ctx.fill();
+    ellipse(ctx, cx, groundY + H * 0.01, H * 0.20, H * 0.03);
+    ctx.fillStyle = 'rgba(10,6,30,0.34)';
+    ctx.fill();
+    /* Warm rim-light halo behind the mane for a 3D-cartoon pop. */
+    var rim = radial(ctx, cx, groundY - H * 0.72, H * 0.05, H * 0.46, [
+      [0, lvl >= 7 ? 'rgba(255,220,110,0.34)' : 'rgba(255,240,200,0.20)'],
+      [1, 'rgba(255,220,110,0)']
+    ]);
+    circle(ctx, cx, groundY - H * 0.72, H * 0.46);
+    ctx.fillStyle = rim;
     ctx.fill();
 
     ctx.translate(cx + shake, groundY + bob);
@@ -122,6 +133,25 @@
     drawArms(ctx, H, O, shoulderY, hipY, torsoTopW, t, mood);
     if (O.chain) drawChain(ctx, H, shoulderY, O.chain);
     drawHead(ctx, H, O, headCy, maneR, faceR, t, mood);
+
+    /* Diamond/gold sparkles on premium tiers. */
+    if (lvl >= 5) {
+      var sparkPts = [[-0.24, -0.78], [0.25, -0.66], [-0.19, -0.42], [0.21, -0.88]];
+      sparkPts.forEach(function (pt, i) {
+        var tw = 0.5 + 0.5 * Math.sin(t * 4 + i * 1.7);
+        if (tw < 0.25) return;
+        var sx = pt[0] * H, sy = pt[1] * H, sr = H * 0.02 * tw + H * 0.006;
+        ctx.save();
+        ctx.globalAlpha = 0.35 + tw * 0.6;
+        ctx.fillStyle = lvl >= 9 ? '#FFF3B0' : '#DFF4FF';
+        poly(ctx, [[sx, sy - sr], [sx + sr * 0.28, sy - sr * 0.28], [sx + sr, sy],
+                   [sx + sr * 0.28, sy + sr * 0.28], [sx, sy + sr],
+                   [sx - sr * 0.28, sy + sr * 0.28], [sx - sr, sy],
+                   [sx - sr * 0.28, sy - sr * 0.28]]);
+        ctx.fill();
+        ctx.restore();
+      });
+    }
 
     ctx.restore();
 

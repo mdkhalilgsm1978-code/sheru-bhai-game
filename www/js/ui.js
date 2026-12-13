@@ -57,6 +57,44 @@
   ];
   var OUTFIT_EMOJI = ['🧑', '💪', '🏪', '💼', '🤑', '💎', '🏦', '🏢', '👑', '🦁'];
 
+  /* ---------------- i18n (menu/nav/settings) ---------------- */
+  var I18N = {
+    en: { play: 'PLAY', upgrade: 'Upgrade', missions: 'Missions', leaderboard: 'Leaderboard',
+      daily: 'Daily', profile: 'Profile', settings: 'Settings', upgradeTitle: 'Upgrade Sheru',
+      dailyTitle: 'Daily Rewards', lifetime: 'Lifetime Coins', rank: 'Rank',
+      music: '🎵 Music', sfx: '🔊 Sound Effects', vibration: '📳 Vibration',
+      graphics: '✨ Graphics', language: '🌐 Language' },
+    bn: { play: 'খেলো', upgrade: 'আপগ্রেড', missions: 'মিশন', leaderboard: 'লিডারবোর্ড',
+      daily: 'ডেইলি', profile: 'প্রোফাইল', settings: 'সেটিংস', upgradeTitle: 'শেরুকে আপগ্রেড করো',
+      dailyTitle: 'ডেইলি রিওয়ার্ড', lifetime: 'মোট কয়েন', rank: 'র‍্যাংক',
+      music: '🎵 মিউজিক', sfx: '🔊 সাউন্ড', vibration: '📳 ভাইব্রেশন',
+      graphics: '✨ গ্রাফিক্স', language: '🌐 ভাষা' }
+  };
+  function lang() {
+    return (state && state.settings && state.settings.language === 'bn') ? 'bn' : 'en';
+  }
+  function applyLanguage() {
+    var dict = I18N[lang()];
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n');
+      if (dict[key]) el.textContent = dict[key];
+    });
+    document.documentElement.lang = lang() === 'bn' ? 'bn' : 'en';
+  }
+  function ensureSettings() {
+    if (!state.settings) state.settings = {};
+    var d = { music: true, sfx: true, vibration: true, graphics: 'high', language: 'en' };
+    Object.keys(d).forEach(function (k) {
+      if (state.settings[k] === undefined) state.settings[k] = d[k];
+    });
+    return state.settings;
+  }
+  function popCoins() {
+    document.querySelectorAll('.coin-pill').forEach(function (el) {
+      el.classList.remove('claim-pop'); void el.offsetWidth; el.classList.add('claim-pop');
+    });
+  }
+
   /* ---------------- tiny helpers ---------------- */
   function $(id) { return document.getElementById(id); }
   function fmt(n) { return Math.floor(Number(n) || 0).toLocaleString('en-US'); }
@@ -141,11 +179,16 @@
     return { ctx: ctx, w: w, h: h };
   }
   function drawSheruScene(canvas, level, t, mood) {
-    if (!canvas || !SB.character) return;
+    if (!canvas) return;
+    if (canvas.tagName === 'IMG') {
+      if (SB.assets) canvas.src = SB.assets.sheruUrl(level);
+      return;
+    }
+    if (!SB.character) return;
     var f = fitCanvas(canvas);
     try {
       SB.character.drawBackground(f.ctx, f.w, f.h, level, t);
-      SB.character.draw(f.ctx, f.w / 2, f.h * 0.94, f.h * 0.74, level, {
+      SB.character.draw(f.ctx, f.w / 2, f.h * 0.97, f.h * 0.70, level, {
         t: t, lean: Math.sin(t * 1.6) * 0.06, mood: mood || 'happy', moving: false, shield: false
       });
     } catch (e) { console.warn('[SheruBhai] character draw failed', e); }
@@ -208,6 +251,35 @@
     $('playerLevel').textContent = 'Lv ' + (state.level || 1);
     $('playerRank').textContent = levelInfo(state.level || 1).name;
     $('playerBest').textContent = fmt(state.bestScore);
+    var info = levelInfo(state.level || 1);
+    var nextInfo = levelInfo(Math.min(10, (state.level || 1) + 1));
+    var hasNext = (state.level || 1) < 10;
+    $('showcaseTitle').textContent = info.name.toUpperCase();
+    $('showcaseNext').textContent = hasNext
+      ? 'Next: ' + nextInfo.name + ' • ' + fmt(nextInfo.threshold)
+      : '👑 Maximum Level';
+    $('statLifetime').textContent = fmt(state.lifetimeCoins);
+    $('statNext').textContent = hasNext ? '/ ' + fmt(nextInfo.threshold) : '👑 MAX';
+    $('statRankTitle').textContent = info.name;
+    var span = hasNext ? Math.max(1, nextInfo.threshold - info.threshold) : 1;
+    var pct = hasNext
+      ? Math.max(0, Math.min(1, ((state.lifetimeCoins || 0) - info.threshold) / span)) * 100 : 100;
+    $('menuProgressFill').style.width = pct.toFixed(1) + '%';
+    /* v1.2 reference home: top bar + stats card + hero sprite */
+    var outfit = state.selectedOutfit || state.level || 1;
+    if (SB.assets) {
+      $('heroSheru').src = SB.assets.sheruUrl(outfit);
+      $('topAvatarImg').src = SB.assets.sheruUrl(outfit);
+      SB.assets.applyDom(document);
+    }
+    $('topName').textContent = p.username || 'SheruFan';
+    $('topLevel').textContent = 'Lv. ' + (state.level || 1);
+    $('topXpFill').style.width = pct.toFixed(1) + '%';
+    $('topXpText').textContent = fmt(Math.max(0, (state.lifetimeCoins || 0) - info.threshold)) +
+      ' / ' + fmt(hasNext ? (nextInfo.threshold - info.threshold) : Math.max(1, state.lifetimeCoins || 0));
+    $('statFlag').textContent = p.flag || '🇧🇩';
+    $('statCardName').textContent = p.username || 'SheruFan';
+    $('statLevelPill').textContent = 'Lv. ' + (state.level || 1);
     renderCoins();
     $('dotMissions').classList.toggle('hidden', !missionClaimable());
     $('dotDaily').classList.toggle('hidden', !dailyInfo().claimable);
@@ -230,49 +302,12 @@
     }
   }
   function startHeroLoop() {
-    if (heroRaf) return;
-    var canvas = $('menuCanvas');
-    if (!coinsRain.length) {
-      for (var i = 0; i < 26; i++) {
-        coinsRain.push({
-          x: Math.random(), y: Math.random(), r: 3 + Math.random() * 6,
-          speed: 0.05 + Math.random() * 0.12, sway: Math.random() * Math.PI * 2,
-          sparkle: Math.random() < 0.3
-        });
-      }
+    if (SB.assets) {
+      var outfit = state.selectedOutfit || state.level || 1;
+      var hero = $('heroSheru');
+      if (hero) hero.src = SB.assets.sheruUrl(outfit);
+      SB.assets.applyDom(document);
     }
-    var frame = function (now) {
-      if (currentScreen !== 'screen-menu') { heroRaf = null; return; }
-      var t = now / 1000;
-      var level = state.selectedOutfit || state.level || 1;
-      drawSheruScene(canvas, level, t, 'happy');
-      // Gold-coin rain + sparkles over the hero scene.
-      var f = fitCanvas(canvas);
-      var ctx = f.ctx;
-      coinsRain.forEach(function (c) {
-        c.y += c.speed / 60;
-        if (c.y > 1.05) { c.y = -0.05; c.x = Math.random(); }
-        var x = (c.x + Math.sin(t * 2 + c.sway) * 0.012) * f.w;
-        var y = c.y * f.h;
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x, y, c.r, 0, Math.PI * 2);
-        ctx.fillStyle = c.sparkle ? 'rgba(255,255,255,0.9)' : 'rgba(255,215,0,0.92)';
-        ctx.fill();
-        ctx.lineWidth = 1.4;
-        ctx.strokeStyle = 'rgba(184,134,11,0.9)';
-        ctx.stroke();
-        if (!c.sparkle && c.r > 5) {
-          ctx.fillStyle = 'rgba(146,100,0,0.95)';
-          ctx.font = '900 ' + Math.round(c.r * 1.25) + 'px sans-serif';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText('$', x, y + 0.5);
-        }
-        ctx.restore();
-      });
-      heroRaf = requestAnimationFrame(frame);
-    };
-    heroRaf = requestAnimationFrame(frame);
   }
   function stopHeroLoop() {
     if (heroRaf) cancelAnimationFrame(heroRaf);
@@ -342,19 +377,23 @@
     setHudText('hudCoins', fmt(hud.coins));
     updateLevelHud(hud.level || state.level || 1, hud.progress01, hud.nextThreshold);
     var hearts = hud.hearts;
-    var heartsText = (hearts == null) ? '❤️ —'
-      : hearts > 5 ? '❤️ × ' + hearts
-      : hearts > 0 ? new Array(hearts + 1).join('❤️') : '💔';
-    setHudText('hudHearts', heartsText);
-    var timeText = '⏱ --';
-    var urgent = false;
-    if (hud.timeLeft != null && isFinite(hud.timeLeft)) {
-      var secs = Math.max(0, Math.ceil(hud.timeLeft));
-      timeText = '⏱ ' + (secs >= 60
-        ? Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2)
-        : secs + 's');
-      urgent = secs <= 10;
+    var heartImg = '<img class="hud-heart-img" src="' +
+      (SB.assets ? SB.assets.url('icon-heart') : 'assets/icon-heart.webp') + '" alt="">';
+    var heartsHtml = (hearts == null) ? heartImg + ' ∞'
+      : hearts > 5 ? heartImg + ' × ' + hearts
+      : hearts > 0 ? new Array(hearts + 1).join(heartImg)
+      : '<img class="hud-heart-img off" src="' +
+        (SB.assets ? SB.assets.url('icon-heart') : 'assets/icon-heart.webp') + '" alt="">';
+    if (hudCache.hearts !== heartsHtml) {
+      hudCache.hearts = heartsHtml;
+      $('hudHearts').innerHTML = heartsHtml;
     }
+    var urgent = false;
+    var shownSecs = (hud.timeLeft != null && isFinite(hud.timeLeft))
+      ? Math.max(0, Math.ceil(hud.timeLeft))
+      : Math.max(0, Math.floor(hud.elapsed || 0));
+    var timeText = Math.floor(shownSecs / 60) + ':' + ('0' + (shownSecs % 60)).slice(-2);
+    urgent = hud.timeLeft != null && shownSecs <= 10;
     setHudText('hudTime', timeText);
     if (hudCache.urgent !== urgent) {
       hudCache.urgent = urgent;
@@ -366,9 +405,13 @@
     }).join('|');
     if (hudCache.chips !== sig) {
       hudCache.chips = sig;
+      var PU_IMG = { magnet: 'pu-magnet', goldmagnet: 'pu-magnet', shield: 'pu-shield',
+        double: 'pu-double', slow: 'pu-slow', lucky: 'pu-lucky' };
       $('powerupChips').innerHTML = chips.map(function (p) {
         var when = p.secondsLeft == null ? '' : ' ' + Math.ceil(p.secondsLeft) + 's';
-        return '<span class="powerup-chip">' + esc(p.icon || '⭐') + ' ' +
+        var img = PU_IMG[p.name] && SB.assets
+          ? '<img src="' + SB.assets.url(PU_IMG[p.name]) + '" alt="">' : esc(p.icon || '⭐');
+        return '<span class="powerup-chip">' + img +
           esc(p.label || p.name) + when + '</span>';
       }).join('');
     }
@@ -389,7 +432,15 @@
   function onTax(amount, blocked) {
     if (blocked) { showBanner('🛡️ Shield blocked the Tax Man!'); return; }
     // (engine plays the tax sound)
-    showBanner('🧾 Tax Man took ' + fmt(amount) + ' coins!');
+    var banner = $('powerupBanner');
+    banner.innerHTML = (SB.assets
+      ? '<img class="taxman-banner-img" src="' + SB.assets.url('taxman') + '" alt="Tax Man">'
+      : '🧾 ') + 'Tax Man took ' + fmt(amount) + ' coins!';
+    banner.classList.remove('hidden', 'show');
+    void banner.offsetWidth;
+    banner.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () { banner.classList.add('hidden'); }, 1900);
   }
   function onLevelUp(newLevel, reward, resumeFn) {
     // (engine plays the levelup sound)
@@ -400,8 +451,25 @@
       ? 'New outfit unlocked! Reward: 🪙 ' + fmt(reward)
       : 'New outfit unlocked!';
     showOverlay('overlay-levelup');
-    drawSheruScene($('levelupCanvas'), newLevel, performance.now() / 1000, 'happy');
+    spawnConfetti();
+    drawSheruScene($('levelupCanvas'), newLevel, performance.now() / 1000, 'celebrate');
     renderCoins();
+  }
+  function spawnConfetti() {
+    var box = $('levelupConfetti');
+    if (!box) return;
+    var colors = ['#FFD700', '#7B4DFF', '#20B76A', '#E84E9B', '#4E86F5', '#FF8A2A'];
+    var count = (state.settings && state.settings.graphics === 'low') ? 18 : 46;
+    var html = '';
+    for (var i = 0; i < count; i++) {
+      var size = 6 + Math.random() * 7;
+      html += '<span style="left:' + (Math.random() * 100).toFixed(1) + '%;width:' + size.toFixed(0) +
+        'px;height:' + (size * 0.55).toFixed(0) + 'px;background:' + colors[i % colors.length] +
+        ';animation-duration:' + (1.5 + Math.random() * 1.6).toFixed(2) +
+        's;animation-delay:' + (Math.random() * 0.5).toFixed(2) + 's"></span>';
+    }
+    box.innerHTML = html;
+    setTimeout(function () { box.innerHTML = ''; }, 3800);
   }
   function onAutoPause() {
     if (currentScreen !== 'screen-game') return;
@@ -419,7 +487,12 @@
     try { SB.game.resume(); } catch (e) { /* ignore */ }
   }
   function goHome() {
-    try { if (SB.game.isRunning()) SB.game.stop(); } catch (e) { /* ignore */ }
+    // Leaving mid-game finalizes the session (games played, best score,
+    // leaderboard submission) instead of silently discarding it.
+    try {
+      if (SB.game.isRunning() && SB.game.finish) SB.game.finish();
+      else if (SB.game.isRunning()) SB.game.stop();
+    } catch (e) { /* ignore */ }
     hideOverlay('overlay-pause');
     hideOverlay('overlay-gameover');
     hideOverlay('overlay-levelup');
@@ -501,6 +574,12 @@
     $('goTax').textContent = '-' + fmt(result.taxPenalty);
     $('goBest').textContent = fmt(state.bestScore);
     $('goLevel').textContent = 'Lv ' + (state.level || 1) + ' ' + levelInfo(state.level || 1).name;
+    if (result.abandoned) {
+      // Quit via Pause > Home: stats/submission above already applied;
+      // no game-over overlay — the player is already heading home.
+      renderCoins();
+      return;
+    }
     $('goAchievements').innerHTML = newly.length
       ? newly.map(function (a) {
           return '<span class="go-ach">' + a.icon + ' Achievement unlocked: ' +
@@ -539,9 +618,10 @@
     $('outfitGrid').innerHTML = levels().map(function (l) {
       var isUnlocked = unlocked.indexOf(l.level) >= 0 || l.level <= (state.level || 1);
       var cls = 'outfit-card' + (isUnlocked ? '' : ' locked') +
-        (l.level === selected ? ' selected' : '');
+        (l.level === selected ? ' selected' : '') + (l.level >= 7 ? ' tier-gold' : '');
       return '<button type="button" class="' + cls + '" data-outfit="' + l.level + '">' +
-        '<span class="outfit-emoji">' + (OUTFIT_EMOJI[l.level - 1] || '👑') + '</span>' +
+        (isUnlocked ? '' : '<span class="lock-badge"><svg><use href="#i-lock"/></svg></span>') +
+        '<img class="outfit-img" src="' + (SB.assets ? SB.assets.sheruUrl(l.level) : '') + '" alt="">' +
         '<span class="outfit-level">LEVEL ' + l.level + '</span>' +
         '<span class="outfit-name">' + esc(l.name) + '</span>' +
         '<span class="outfit-threshold">' +
@@ -574,6 +654,10 @@
     // so claiming cannot inflate Sheru's level.
     state.coins = (state.coins || 0) + amount;
     sound(soundName || 'coin');
+    popCoins();
+    if (state.settings && state.settings.vibration !== false && navigator.vibrate) {
+      try { navigator.vibrate(35); } catch (e) { /* optional */ }
+    }
     save();
     renderCoins();
   }
@@ -661,20 +745,44 @@
         $('leaderboardNotice').textContent = 'ℹ️ ' + result.message;
         $('leaderboardNotice').classList.remove('hidden');
       }
+      var modeBadge = $('lbModeBadge');
+      if (modeBadge) {
+        modeBadge.textContent = result && result.mode === 'global'
+          ? 'Global Leaderboard' : 'Local Mode';
+      }
+      var headSub = $('lbHeadSub');
+      if (headSub) {
+        headSub.textContent = result && result.mode === 'global'
+          ? 'The richest Sherus in the world'
+          : 'Your records on this device — connect to go global';
+      }
+      // Podium always shows all three pedestals; empty places are ghost
+      // slots waiting for a challenger (never fake players).
+      var byRank = {};
+      entries.slice(0, 3).forEach(function (e) { byRank[e.rank] = e; });
+      $('podium').innerHTML = [2, 1, 3].map(function (rank) {
+        var e = byRank[rank];
+        if (!e) {
+          return '<div class="podium-slot podium-' + rank + ' ghost">' +
+            '<span class="podium-avatar">?</span>' +
+            '<div class="podium-name">Waiting for challenger</div>' +
+            '<div class="podium-score">—</div>' +
+            '<div class="podium-block">' + rank + '</div></div>';
+        }
+        return '<div class="podium-slot podium-' + rank + (e.isMe ? ' me' : '') + '">' +
+          (rank === 1 ? '<img class="podium-crown-img" src="' + (SB.assets ? SB.assets.url('icon-crown') : 'assets/icon-crown.webp') + '" alt="">' : '') +
+          '<span class="podium-avatar">' + esc(e.avatar || '🦁') + '</span>' +
+          '<div class="podium-name">' + esc(e.flag || '') + ' ' + esc(e.username) + (e.isMe ? ' (You)' : '') + '</div>' +
+          '<div class="podium-score">' + fmt(e.score) + '</div>' +
+          '<div class="podium-block">' + rank + '</div></div>';
+      }).join('');
       if (!entries.length) {
         $('leaderboardList').innerHTML =
-          '<div class="empty-note">👑 No scores yet for this period.<br>Play a game and put Sheru on the board!</div>';
+          '<div class="card lb-empty"><img class="lb-empty-icon-img" src="' + (SB.assets ? SB.assets.url('icon-crown') : 'assets/icon-crown.webp') + '" alt="">' +
+          '<div class="lb-empty-title">Be the first king</div>' +
+          '<div class="lb-empty-sub">No scores yet for this period.<br>' +
+          'Play a game and claim the throne!</div></div>';
       } else {
-        var top = entries.slice(0, 3);
-        var order = [top[1], top[0], top[2]].filter(Boolean); // silver, gold, bronze
-        $('podium').innerHTML = order.map(function (e) {
-          var medal = e.rank === 1 ? '🥇' : e.rank === 2 ? '🥈' : '🥉';
-          return '<div class="podium-slot podium-' + e.rank + (e.isMe ? ' me' : '') + '">' +
-            '<span class="podium-avatar">' + esc(e.avatar || '🦁') + '</span>' +
-            '<div class="podium-name">' + esc(e.flag || '') + ' ' + esc(e.username) + (e.isMe ? ' (You)' : '') + '</div>' +
-            '<div class="podium-score">' + fmt(e.score) + '</div>' +
-            '<div class="podium-block">' + medal + '</div></div>';
-        }).join('');
         $('leaderboardList').innerHTML = entries.map(function (e) {
           return '<div class="list-card lb-row' + (e.isMe ? ' me' : '') + '">' +
             '<div class="lb-rank">#' + e.rank + '</div>' +
@@ -759,6 +867,12 @@
   }
   function renderProfile() {
     renderCoins();
+    drawSheruScene($('profileCanvas'), state.selectedOutfit || state.level || 1,
+      performance.now() / 1000, 'happy');
+    $('profileName').textContent = ((state.profile && state.profile.flag) || '') + ' ' +
+      ((state.profile && state.profile.username) || 'SheruFan');
+    $('profileTitle').textContent = 'Lv ' + (state.level || 1) + ' • ' +
+      levelInfo(state.level || 1).name;
     var p = state.profile || {};
     $('profileUsername').value = p.username || '';
     pickedAvatar = p.avatar || '🦁';
@@ -785,7 +899,9 @@
       ['💎', fmt(s.diamonds), 'Diamonds'],
       ['🧾', fmt(s.taxHits), 'Tax Man Hits'],
       ['🛡️', fmt(s.noTaxGames), 'No-Tax Games'],
-      ['💸', fmt(s.totalEarned), 'Total Earned']
+      ['💸', fmt(s.totalEarned), 'Total Earned'],
+      ['🏅', fmt(Object.keys((state.achievements && state.achievements.unlocked) || {}).length) + ' / ' + ACHIEVEMENTS.length, 'Achievements'],
+      ['👔', fmt((state.unlockedOutfits || [1]).length) + ' / 10', 'Outfits Unlocked']
     ];
     $('statsGrid').innerHTML = stats.map(function (row) {
       return '<div class="stat-card"><span class="stat-icon">' + row[0] + '</span>' +
@@ -815,7 +931,8 @@
 
   /* ---------------- settings ---------------- */
   function applySettings() {
-    var settings = state.settings || { music: true, sfx: true };
+    var settings = ensureSettings();
+    updateSoundIcon();
     try {
       if (SB.audio) {
         SB.audio.setMusic(!!settings.music);
@@ -827,9 +944,14 @@
   }
   function renderSettings() {
     renderCoins();
-    var settings = state.settings || { music: true, sfx: true };
+    var settings = ensureSettings();
     $('toggleMusic').checked = !!settings.music;
     $('toggleSfx').checked = !!settings.sfx;
+    $('toggleVibration').checked = settings.vibration !== false;
+    $('gfxHigh').classList.toggle('active', settings.graphics !== 'low');
+    $('gfxLow').classList.toggle('active', settings.graphics === 'low');
+    $('langEn').classList.toggle('active', lang() === 'en');
+    $('langBn').classList.toggle('active', lang() === 'bn');
     updateBadge(SB.firebase ? SB.firebase.status() : 'local');
   }
   function resetProgress() {
@@ -843,6 +965,8 @@
     applySettings();
     sound('click');
     toast('🗑️ Progress reset. Sheru starts his journey again!');
+    applyLanguage();
+    updateSoundIcon();
     showScreen('screen-menu');
     maybeShowOnboarding();
   }
@@ -897,6 +1021,12 @@
     el.addEventListener('pointercancel', release);
     el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
+  function updateSoundIcon() {
+    var btn = $('btnSound');
+    if (!btn) return;
+    var on = !state || !state.settings || state.settings.music || state.settings.sfx;
+    btn.innerHTML = '<svg class="icon-svg"><use href="#' + (on ? 'i-sound' : 'i-mute') + '"/></svg>';
+  }
   function wire() {
     document.addEventListener('pointerdown', bootAudioOnce, { once: false });
     document.addEventListener('keydown', bootAudioOnce);
@@ -909,6 +1039,17 @@
     $('btnDaily').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
     $('btnProfile').addEventListener('click', function () { sound('click'); showScreen('screen-profile'); });
     $('btnSettings').addEventListener('click', function () { sound('click'); showScreen('screen-settings'); });
+    $('btnTopSettings').addEventListener('click', function () { sound('click'); showScreen('screen-settings'); });
+    $('btnDailyShortcut').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
+    $('btnMissionsShortcut').addEventListener('click', function () { sound('click'); showScreen('screen-missions'); });
+    $('btnCoinPlus').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
+    $('btnSound').addEventListener('click', function () {
+      ensureSettings();
+      var on = !(state.settings.music || state.settings.sfx);
+      state.settings.music = on; state.settings.sfx = on;
+      save(); applySettings(); updateSoundIcon();
+      toast(on ? '🔊 Sound on' : '🔇 Sound off');
+    });
 
     // Back buttons
     document.querySelectorAll('[data-back]').forEach(function (btn) {
@@ -1026,6 +1167,30 @@
       save(); applySettings(); sound('click');
       toast(e.target.checked ? '🔊 Sound effects on' : '🔇 Sound effects off');
     });
+    $('toggleVibration').addEventListener('change', function (e) {
+      ensureSettings();
+      state.settings.vibration = e.target.checked;
+      save(); sound('click');
+      if (e.target.checked && navigator.vibrate) { try { navigator.vibrate(40); } catch (err) {} }
+      toast(e.target.checked ? '📳 Vibration on' : '📳 Vibration off');
+    });
+    document.querySelectorAll('[data-gfx]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        ensureSettings();
+        state.settings.graphics = btn.getAttribute('data-gfx');
+        coinsRain = [];
+        save(); sound('click'); renderSettings();
+        toast(state.settings.graphics === 'low' ? '✨ Graphics: Low (faster)' : '✨ Graphics: High');
+      });
+    });
+    document.querySelectorAll('[data-lang]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        ensureSettings();
+        state.settings.language = btn.getAttribute('data-lang');
+        save(); sound('click'); applyLanguage(); renderSettings(); renderMenu();
+        toast(lang() === 'bn' ? '🌐 ভাষা: বাংলা' : '🌐 Language: English');
+      });
+    });
     $('btnReset').addEventListener('click', resetProgress);
 
     // Onboarding
@@ -1051,6 +1216,7 @@
       if (currentScreen === 'screen-upgrade') renderUpgrade();
     });
     document.addEventListener('visibilitychange', function () {
+      document.body.classList.toggle('doc-hidden', document.hidden);
       if (document.hidden && currentScreen === 'screen-game' &&
           SB.game && SB.game.isRunning && SB.game.isRunning() && !anyOverlayOpen()) {
         pauseGame();
@@ -1062,10 +1228,11 @@
   function init(initialState) {
     state = initialState;
     if (!state.profile) state.profile = { username: 'SheruFan', avatar: '🦁', country: 'BD', flag: '🇧🇩' };
-    if (!state.settings) state.settings = { music: true, sfx: true };
+    ensureSettings();
     if (!state.stats) state.stats = {};
     if (!state.achievements) state.achievements = { unlocked: {}, claimed: {} };
     if (!state.daily) state.daily = { lastClaimDate: null, streak: 0, dayIndex: 0 };
+    if (SB.assets) SB.assets.applyDom(document);
     ensureDailyMissions();
     checkAchievements();
     save();

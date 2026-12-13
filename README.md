@@ -1,5 +1,7 @@
 # 🦁👑 SHERU BHAI: From Beggar to Billionaire
 
+
+**Version 1.2.0** — premium AI 3D art: 10 outfit sprites, mansion home + street gameplay backgrounds, glossy icon/item/power-up sprites, Tax Man villain, reference-matched home screen.
 **Catch Money. Collect Gold. Upgrade Your Life. Become the King!**
 
 A fast, colourful mobile catching game. Sheru starts with nothing. Move him
@@ -88,7 +90,7 @@ The game is wrapped with [Capacitor 6](https://capacitorjs.com)
 (`com.tanvir.sherubhai`, web assets in `www/`).
 
 1. Push this project to GitHub.
-2. Create a release tag, e.g. `git tag v1.0.0 && git push origin v1.0.0`
+2. Create a release tag, e.g. `git tag v1.1.1 && git push origin v1.1.1`
    (or run the **Build & Release Sheru Bhai APK** workflow manually and type
    a version).
 3. GitHub Actions installs Node 20 + Java 17, adds/syncs the Android

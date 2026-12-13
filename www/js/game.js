@@ -7,6 +7,16 @@
   var SB = (window.SB = window.SB || {});
 
   var MAX_PARTICLES = 120;
+  function particleScale() {
+    var g = S && S.state && S.state.settings && S.state.settings.graphics;
+    return g === 'low' ? 0.35 : 1;
+  }
+  function buzz(pattern) {
+    try {
+      if (S && S.state && S.state.settings && S.state.settings.vibration !== false &&
+          typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern);
+    } catch (e) { /* vibration optional */ }
+  }
   var MAX_ITEMS = 40;
 
   /* Singleton session state (one game at a time). */
@@ -69,6 +79,9 @@
       mood: 'idle',
       moodTimer: 0,
       redFlash: 0,
+      goldFlash: 0,
+      taxWarnT: 0,
+      catchSquashT: 0,
       onResize: null,
       onVisibility: null
     };
@@ -103,12 +116,15 @@
     S.W = cw;
     S.H = ch;
     S.ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
-    S.playerX = clamp(S.playerX, playerHalfW(), Math.max(playerHalfW(), S.W - playerHalfW()));
-    S.targetX = clamp(S.targetX, playerHalfW(), Math.max(playerHalfW(), S.W - playerHalfW()));
+    S.playerX = clamp(S.playerX, boundMin(), boundMax());
+    S.targetX = clamp(S.targetX, boundMin(), boundMax());
   }
 
   function playerH() { return S.H * 0.24; }
   function playerHalfW() { return playerH() * 0.30; }
+  function boundMin() { return playerHalfW() + 34; }
+  function boundMax() { return Math.max(boundMin(), S.W - playerHalfW() - 34); }
+  function hudSafeY() { return Math.min(148, S.H * 0.20); }
   function groundY() { return S.H * 0.965; }
   function itemScale() { return clamp(S.W / 400, 0.75, 1.35); }
 
@@ -142,7 +158,7 @@
     var rect = S.canvas.getBoundingClientRect();
     if (!rect.width) return;
     var x = (clientX - rect.left) * (S.W / rect.width);
-    S.targetX = clamp(x, playerHalfW(), Math.max(playerHalfW(), S.W - playerHalfW()));
+    S.targetX = clamp(x, boundMin(), boundMax());
   }
 
   function isRunning() {
@@ -175,12 +191,14 @@
 
   function spawnItem(def, powerupName) {
     if (S.items.length >= MAX_ITEMS) return;
+    if (def.kind === 'tax') S.taxWarnT = 1.6; /* Tax Man peeks in */
     var size = def.size * itemScale();
     S.items.push({
       def: def,
       powerup: powerupName || null,
-      x: randRange(size * 0.7, Math.max(size * 0.7 + 1, S.W - size * 0.7)),
-      y: -size,
+      x: randRange(boundMin(), boundMax()),
+      y: hudSafeY() - size * 0.4,
+      age: 0,
       size: size,
       speedMul: def.speedMul,
       swayPhase: Math.random() * Math.PI * 2,
@@ -244,11 +262,14 @@
       if (S.moodTimer <= 0) S.mood = 'idle';
     }
     if (S.redFlash > 0) S.redFlash = Math.max(0, S.redFlash - dt * 2.2);
+    if (S.goldFlash > 0) S.goldFlash = Math.max(0, S.goldFlash - dt * 2.6);
+    if (S.taxWarnT > 0) S.taxWarnT = Math.max(0, S.taxWarnT - dt);
+    if (S.catchSquashT > 0) S.catchSquashT = Math.max(0, S.catchSquashT - dt);
 
     /* Movement: buttons/keys move the target, drag sets it directly. */
     if (S.moveDir !== 0) {
       S.targetX = clamp(S.targetX + S.moveDir * S.W * 0.95 * dt,
-        playerHalfW(), Math.max(playerHalfW(), S.W - playerHalfW()));
+        boundMin(), boundMax());
     }
     S.prevX = S.playerX;
     var k = 1 - Math.exp(-14 * dt); /* smooth lerp, framerate independent */
@@ -304,6 +325,7 @@
 
     for (var i = S.items.length - 1; i >= 0; i--) {
       var item = S.items[i];
+      item.age = (item.age || 0) + dt;
       item.y += fallSpeed(item) * dt;
       item.rot += item.vr * dt;
       item.swayPhase += dt * 2.4;
@@ -379,6 +401,9 @@
 
     S.mood = 'happy';
     S.moodTimer = 0.65;
+    S.catchSquashT = 0.28;
+    if (def.kind === 'rare' || gained >= 500) buzz(45);
+    if (def.type === 'diamond' || def.type === 'chest') S.goldFlash = 0.35;
     addFloater(drawX, catchY, '+' + gained, def.kind === 'rare' ? '#ffd94d' : '#7dff8a',
       def.kind === 'rare' ? 30 : 22);
     burst(drawX, catchY,
@@ -420,6 +445,7 @@
     S.mood = 'sad';
     S.moodTimer = 0.85;
     S.redFlash = 0.55;
+    buzz([70, 40, 70]);
     addFloater(drawX, catchY, '-$' + amount + ' TAX!', '#ff6b6b', 26);
     burst(drawX, catchY, ['#ff6b6b', '#c81e3a', '#ffb36b'], 16);
     if (SB.audio) SB.audio.play('tax');
@@ -487,7 +513,7 @@
     }
   }
 
-  function endGame(completed) {
+  function endGame(completed, abandoned) {
     if (!S || S.ended) return;
     S.ended = true;
     S.running = false;
@@ -502,7 +528,7 @@
       st.stats.noTaxGames = (st.stats.noTaxGames || 0) + 1;
     }
     if (SB.storage) SB.storage.save(st);
-    if (SB.audio) SB.audio.play(completed ? 'victory' : 'gameover');
+    if (SB.audio && !abandoned) SB.audio.play(completed ? 'victory' : 'gameover');
 
     var result = {
       sessionId: S.sessionId,
@@ -517,7 +543,8 @@
       taxHits: S.taxHits,
       durationSec: Math.round(S.elapsed),
       startedAt: S.startedAt,
-      endedAt: nowIso()
+      endedAt: nowIso(),
+      abandoned: !!abandoned
     };
     var cb = S.callbacks.onGameOver;
     emitHud();
@@ -560,6 +587,7 @@
       nextThreshold: next ? next.threshold : null,
       hearts: S.hearts,
       timeLeft: S.timeLeft === null ? null : Math.max(0, Math.ceil(S.timeLeft)),
+      elapsed: S.elapsed,
       powerups: powerups,
       mode: S.mode
     });
@@ -567,6 +595,7 @@
 
   /* ---------------- particles & floaters ---------------- */
   function burst(x, y, colors, count) {
+    count = Math.max(2, Math.round(count * particleScale()));
     for (var i = 0; i < count && S.particles.length < MAX_PARTICLES; i++) {
       var a = Math.random() * Math.PI * 2;
       var sp = randRange(40, 230);
@@ -620,24 +649,66 @@
   function draw() {
     var ctx = S.ctx;
     var st = S.state;
-    if (SB.character) {
+    var bgImg = SB.assets ? SB.assets.img('game-bg') : null;
+    if (bgImg) {
+      var bs = Math.max(S.W / bgImg.naturalWidth, S.H / bgImg.naturalHeight);
+      var bw = bgImg.naturalWidth * bs, bh = bgImg.naturalHeight * bs;
+      ctx.drawImage(bgImg, (S.W - bw) / 2, (S.H - bh) / 2, bw, bh);
+    } else if (SB.character) {
       SB.character.drawBackground(ctx, S.W, S.H, st.level || 1, S.animT);
     } else {
       ctx.fillStyle = '#87bfe8';
       ctx.fillRect(0, 0, S.W, S.H);
     }
 
+    /* Tax Man: stands at the side in Survival, peeks in when tax spawns */
+    var taxImg = SB.assets ? SB.assets.img('taxman') : null;
+    var taxShow = S.mode === 'survival' ? 1 : Math.min(1, S.taxWarnT / 0.5);
+    if (taxImg && taxShow > 0) {
+      var th = playerH() * 0.92, tw = th * taxImg.naturalWidth / taxImg.naturalHeight;
+      var slide = (1 - taxShow) * tw * 0.9;
+      ctx.save();
+      ctx.globalAlpha = 0.96;
+      ctx.beginPath();
+      ctx.ellipse(tw * 0.42 - slide, groundY() - 4, tw * 0.34, 9, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill();
+      ctx.drawImage(taxImg, -tw * 0.08 - slide, groundY() - th, tw, th);
+      ctx.restore();
+    }
+
     S.items.forEach(function (item) { drawItem(ctx, item); });
 
-    if (SB.character) {
-      SB.character.draw(ctx, S.playerX, groundY(), playerH(),
-        st.selectedOutfit || st.level || 1, {
-          t: S.animT,
-          lean: S.lean,
-          mood: S.levelUpPause ? 'celebrate' : S.mood,
-          moving: Math.abs(S.lean) > 0.12,
-          shield: S.shield
-        });
+    var outfit = st.selectedOutfit || st.level || 1;
+    var spr = SB.assets ? SB.assets.sheru(outfit) : null;
+    if (spr) {
+      var ph = playerH() * 1.12;
+      var pw = ph * spr.naturalWidth / spr.naturalHeight;
+      var bob = Math.sin(S.animT * 3.2) * ph * 0.012;
+      var squash = S.catchSquashT > 0 ? Math.sin((0.28 - S.catchSquashT) / 0.28 * Math.PI) : 0;
+      var shake = S.mood === 'sad' ? Math.sin(S.animT * 42) * 3 : 0;
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(S.playerX, groundY() - 3, pw * 0.36, 10, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fill();
+      ctx.translate(S.playerX + shake, groundY() + bob);
+      ctx.rotate(S.lean * 0.10);
+      ctx.scale(1 + squash * 0.10, 1 - squash * 0.10);
+      if (S.shield) {
+        ctx.beginPath();
+        ctx.arc(0, -ph * 0.52, ph * 0.56, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(120,200,255,0.16)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(140,220,255,0.85)'; ctx.lineWidth = 3; ctx.stroke();
+      }
+      ctx.drawImage(spr, -pw / 2, -ph, pw, ph);
+      ctx.restore();
+    } else if (SB.character) {
+      SB.character.draw(ctx, S.playerX, groundY(), playerH(), outfit, {
+        t: S.animT,
+        lean: S.lean,
+        mood: S.levelUpPause ? 'celebrate' : S.mood,
+        moving: Math.abs(S.lean) > 0.12,
+        shield: S.shield
+      });
     }
 
     /* Particles */
@@ -664,6 +735,14 @@
     });
     ctx.globalAlpha = 1;
 
+    /* Gold flash on diamond / chest */
+    if (S.goldFlash > 0) {
+      var gg = ctx.createRadialGradient(S.W/2, S.H*0.55, 10, S.W/2, S.H*0.55, S.H*0.75);
+      gg.addColorStop(0, 'rgba(255,225,120,' + (S.goldFlash * 0.55).toFixed(3) + ')');
+      gg.addColorStop(1, 'rgba(255,190,0,0)');
+      ctx.fillStyle = gg;
+      ctx.fillRect(0, 0, S.W, S.H);
+    }
     /* Red flash on tax hit */
     if (S.redFlash > 0) {
       ctx.fillStyle = 'rgba(220,30,40,' + (S.redFlash * 0.45).toFixed(3) + ')';
@@ -686,12 +765,61 @@
     ctx.closePath();
   }
 
+  var ITEM_SPRITE = {
+    bill1: 'item-banknote', bill5: 'item-banknote', bill10: 'item-banknote',
+    bill50: 'item-banknote', bill100: 'item-banknote',
+    goldcoin: 'item-coin', goldbar: 'item-goldbar', diamond: 'item-diamond',
+    chest: 'item-chest', mystery: 'item-mystery',
+    tax50: 'item-tax', tax100: 'item-tax', tax250: 'item-tax', tax500: 'item-taxbomb'
+  };
+  var PU_SPRITE = { magnet: 'pu-magnet', goldmagnet: 'pu-magnet', shield: 'pu-shield',
+    double: 'pu-double', slow: 'pu-slow', lucky: 'pu-lucky' };
+  function drawItemSprite(ctx, item, s) {
+    if (!SB.assets) return false;
+    var name = item.def.type === 'powerup'
+      ? PU_SPRITE[item.powerup || item.def.powerup] : ITEM_SPRITE[item.def.type];
+    if (!name) return false;
+    var img = SB.assets.img(name);
+    if (!img) return false;
+    var w = s * 1.55;
+    var h = w * img.naturalHeight / img.naturalWidth;
+    ctx.save();
+    ctx.rotate(Math.sin(S.animT * 2.4 + item.swayPhase) * 0.10);
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 8; ctx.shadowOffsetY = 5;
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+    /* value label pill */
+    var label = null;
+    if (item.def.kind === 'money') label = item.def.label;
+    else if (item.def.kind === 'tax') label = '-$' + item.def.value;
+    if (label) {
+      ctx.save();
+      ctx.font = '900 ' + Math.round(s * 0.34) + 'px "Segoe UI", system-ui, sans-serif';
+      var tw = ctx.measureText(label).width + 14;
+      var ly = h / 2 - s * 0.10;
+      rrect(ctx, -tw / 2, ly - s * 0.21, tw, s * 0.42, s * 0.21);
+      ctx.fillStyle = item.def.kind === 'tax' ? 'rgba(200,30,45,0.95)' : 'rgba(16,90,40,0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, ly + 1);
+      ctx.restore();
+    }
+    return true;
+  }
+
   function drawItem(ctx, item) {
     var x = item.x + Math.sin(item.swayPhase) * item.swayAmp * 0.35;
     var y = item.y;
     var s = item.size;
     ctx.save();
     ctx.translate(x, y);
+    if (item.age != null && item.age < 0.22) {
+      var fadeK = Math.max(0, item.age / 0.22);
+      ctx.globalAlpha = fadeK;
+      ctx.scale(0.7 + 0.3 * fadeK, 0.7 + 0.3 * fadeK);
+    }
 
     /* Soft drop shadow / glow for valuable items */
     if (item.def.kind === 'rare' || item.def.kind === 'powerup') {
@@ -704,6 +832,7 @@
       ctx.fill();
     }
 
+    if (drawItemSprite(ctx, item, s)) { ctx.restore(); return; }
     switch (item.def.type) {
       case 'bill1': case 'bill5': case 'bill10': case 'bill50': case 'bill100':
         drawBanknote(ctx, item, s);
@@ -1082,9 +1211,16 @@
     ctx.fillText(item.def.icon || '⭐', 0, s * 0.03);
   }
 
+  /* Finalize the current session as if it ended (Pause > Home quit):
+     stats, best score and leaderboard submission all apply. */
+  function finish() {
+    if (S && S.running && !S.ended) endGame(false, true);
+  }
+
   SB.game = {
     start: start,
     stop: stop,
+    finish: finish,
     pause: pause,
     resume: resume,
     setMove: setMove,
