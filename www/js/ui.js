@@ -109,7 +109,22 @@
     var m = d.getMonth() + 1, day = d.getDate();
     return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
   }
-  function save() { try { SB.storage.save(state); } catch (e) { console.warn(e); } }
+  function save() {
+    try { SB.storage.save(state); } catch (e) { console.warn(e); }
+    try { if (SB.firebase && SB.firebase.queueCloudSave) SB.firebase.queueCloudSave(state); } catch (e) { /* local-first */ }
+  }
+  function deviceAccountText() {
+    var shortId = (SB.device && SB.device.shortId) ? SB.device.shortId(state) : '------';
+    var name = (state.profile && state.profile.username) || 'SheruFan';
+    var online = (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+      (!SB.firebase || SB.firebase.status() !== 'offline');
+    return 'ID •••' + shortId + ' • ' + name + ' • ' + (online ? 'Online' : 'Offline');
+  }
+  function renderDeviceAccount() {
+    var text = deviceAccountText();
+    var a = $('profileDeviceAccount'); if (a) a.textContent = text + ' — auto-detected, no sign-in needed';
+    var b = $('settingsDeviceAccount'); if (b) b.textContent = text;
+  }
   function sound(name) {
     try { if (SB.audio && SB.audio.play) SB.audio.play(name); } catch (e) { /* audio is optional */ }
   }
@@ -284,6 +299,7 @@
     $('dotMissions').classList.toggle('hidden', !missionClaimable());
     $('dotDaily').classList.toggle('hidden', !dailyInfo().claimable);
     updateBadge(SB.firebase ? SB.firebase.status() : 'local');
+    renderDeviceAccount();
   }
   function updateBadge(status) {
     var badge = $('onlineBadge');
@@ -913,6 +929,7 @@
       ['🏅', fmt(Object.keys((state.achievements && state.achievements.unlocked) || {}).length) + ' / ' + ACHIEVEMENTS.length, 'Achievements'],
       ['👔', fmt((state.unlockedOutfits || [1]).length) + ' / 10', 'Outfits Unlocked']
     ];
+    renderDeviceAccount();
     $('statsGrid').innerHTML = stats.map(function (row) {
       return '<div class="stat-card"><span class="stat-icon">' + row[0] + '</span>' +
         '<span class="stat-value">' + esc(row[1]) + '</span>' +
@@ -969,14 +986,30 @@
       'Reset ALL progress?\n\nCoins, levels, outfits, missions and records on this device will be deleted. This cannot be undone.');
     if (!sure) return;
     try { if (SB.game && SB.game.isRunning()) SB.game.stop(); } catch (e) { /* ignore */ }
+    var keepUid = state.accountUid || '';
     SB.storage.reset();
     state = SB.storage.load();
+    state.accountUid = keepUid; /* same device = same account */
+    state.resetAt = Date.now();
+    state.cloudSyncPending = true;
+    save();
+    try { if (SB.firebase) SB.firebase.pushCloudSave(state, true); } catch (e) { /* queued */ }
     ensureDailyMissions();
     applySettings();
     sound('click');
     toast('🗑️ Progress reset. Sheru starts his journey again!');
     applyLanguage();
     updateSoundIcon();
+    if (SB.firebase && SB.firebase.onCloudRestore) {
+      SB.firebase.onCloudRestore(function () {
+        /* Device account auto-detected: progress/username restored. */
+        hideOverlay('overlay-username');
+        renderMenu();
+        renderDeviceAccount();
+        if (currentScreen === 'screen-profile') renderProfile();
+        if (currentScreen === 'screen-settings') renderSettings();
+      });
+    }
     showScreen('screen-menu');
     maybeShowOnboarding();
   }
@@ -984,6 +1017,9 @@
   /* ---------------- onboarding ---------------- */
   function maybeShowOnboarding() {
     if (state.onboarded) return;
+    if (state.profile && state.profile.username) {
+      state.onboarded = true; save(); return; /* returning device: auto-loaded */
+    }
     var existing = state.profile && state.profile.username;
     var suggestion = existing && existing !== 'Sheru' && existing !== 'Player'
       ? existing
@@ -1013,6 +1049,23 @@
         if (!state.settings || state.settings.music) SB.audio.startMusic();
       }
     } catch (e) { /* audio optional */ }
+  }
+  /* Bulletproof tap for HUD buttons: fire on pointerup (touch) AND click
+     (mouse/keyboard), debounced so one tap never double-fires. pointerdown
+     is stopped so the canvas drag handler can never capture the touch. */
+  function wireTapButton(el, handler) {
+    if (!el) return;
+    var lastFire = 0;
+    var fire = function (e) {
+      if (e) { e.stopPropagation(); }
+      var now = Date.now();
+      if (now - lastFire < 300) return;
+      lastFire = now;
+      handler();
+    };
+    el.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    el.addEventListener('pointerup', fire);
+    el.addEventListener('click', fire);
   }
   function wireHoldButton(el, dir) {
     var press = function (e) {
@@ -1053,7 +1106,7 @@
     $('btnDailyShortcut').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
     $('btnMissionsShortcut').addEventListener('click', function () { sound('click'); showScreen('screen-missions'); });
     $('btnCoinPlus').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
-    $('btnSound').addEventListener('click', function () {
+    wireTapButton($('btnSound'), function () {
       ensureSettings();
       var on = !(state.settings.music || state.settings.sfx);
       state.settings.music = on; state.settings.sfx = on;
@@ -1076,7 +1129,7 @@
     });
 
     // Game controls
-    $('btnPause').addEventListener('click', function () { sound('click'); pauseGame(); });
+    wireTapButton($('btnPause'), function () { sound('click'); pauseGame(); });
     wireHoldButton($('btnLeft'), -1);
     wireHoldButton($('btnRight'), 1);
     var canvas = $('gameCanvas');
@@ -1251,6 +1304,16 @@
       SB.firebase.onStatusChange(function (status) {
         updateBadge(status);
         if (currentScreen === 'screen-leaderboard') renderLeaderboard();
+      });
+    }
+    if (SB.firebase && SB.firebase.onCloudRestore) {
+      SB.firebase.onCloudRestore(function () {
+        /* Device account auto-detected: progress/username restored. */
+        hideOverlay('overlay-username');
+        renderMenu();
+        renderDeviceAccount();
+        if (currentScreen === 'screen-profile') renderProfile();
+        if (currentScreen === 'screen-settings') renderSettings();
       });
     }
     showScreen('screen-menu');

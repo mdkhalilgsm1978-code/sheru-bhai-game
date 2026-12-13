@@ -19,6 +19,11 @@
   var uid = null;
   var initPromise = null;
   var syncing = false;
+  var cloudListeners = [];
+  var cloudTimer = null;
+  var cloudPushing = false;
+  var lastCloudFingerprint = '';
+  var lastCloudPushAt = 0;
 
   function config() {
     var c = window.SHERU_FIREBASE_CONFIG;
@@ -102,12 +107,208 @@
     ).catch(function () { /* profile sync is best-effort */ });
   }
 
+
+  /* ---------------- device account cloud save (players/{uid}) ----------------
+     One account per device: anonymous uid persisted on the device +
+     deviceId in localStorage. No Gmail/Google anywhere. Local-first:
+     progress always saves locally; cloud sync is throttled and queued. */
+  function num(v) { return Math.max(0, Math.floor(Number(v) || 0)); }
+  function plainMap(v) { return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+
+  function cloudDocOf(state) {
+    var p = profileOf(state);
+    return {
+      coins: num(state && state.coins),
+      lifetimeCoins: num(state && state.lifetimeCoins),
+      level: Math.min(10, Math.max(1, num(state && state.level) || 1)),
+      bestScore: num(state && state.bestScore),
+      bestByMode: plainMap(state && state.bestByMode),
+      username: String((state && state.profile && state.profile.username) || '').slice(0, 16),
+      avatar: p.avatar, country: p.country, flag: p.flag,
+      selectedOutfit: p.selectedOutfit,
+      unlockedOutfits: Array.isArray(state && state.unlockedOutfits) ? state.unlockedOutfits.slice() : [1],
+      daily: plainMap(state && state.daily),
+      missions: plainMap(state && state.missions),
+      achievements: plainMap(state && state.achievements),
+      stats: plainMap(state && state.stats),
+      records: plainMap(state && state.records),
+      deviceId: String((state && state.deviceId) || '').slice(0, 64),
+      resetAt: num(state && state.resetAt)
+    };
+  }
+
+  function mergeMaxMap(local, cloud) {
+    var out = {};
+    var k;
+    for (k in plainMap(local)) out[k] = local[k];
+    for (k in plainMap(cloud)) {
+      if (typeof cloud[k] === 'number' && typeof out[k] === 'number') out[k] = Math.max(out[k], cloud[k]);
+      else if (out[k] === undefined) out[k] = cloud[k];
+      else if (cloud[k] && typeof cloud[k] === 'object' && out[k] && typeof out[k] === 'object') {
+        out[k] = mergeMaxMap(out[k], cloud[k]);
+      }
+    }
+    return out;
+  }
+
+  /* Merge a cloud doc into local state. Never downgrades progress.
+     Returns true when local state changed (caller persists + re-renders). */
+  function mergeCloud(state, cloud) {
+    if (!state || !cloud || typeof cloud !== 'object') return false;
+    var localReset = num(state.resetAt), cloudReset = num(cloud.resetAt);
+    if (localReset > cloudReset) return false; /* local reset is newer: push wins */
+    var before = JSON.stringify(cloudDocOf(state));
+    var cloudAhead = num(cloud.lifetimeCoins) > num(state.lifetimeCoins);
+    if (cloudReset > localReset) {
+      /* A reset happened on this account after our local copy: adopt cloud. */
+      state.coins = num(cloud.coins);
+      state.lifetimeCoins = num(cloud.lifetimeCoins);
+      state.level = Math.min(10, Math.max(1, num(cloud.level) || 1));
+      state.bestScore = num(cloud.bestScore);
+      state.bestByMode = plainMap(cloud.bestByMode);
+      state.resetAt = cloudReset;
+    } else {
+      state.coins = Math.max(num(state.coins), num(cloud.coins));
+      state.lifetimeCoins = Math.max(num(state.lifetimeCoins), num(cloud.lifetimeCoins));
+      state.level = Math.max(Math.min(10, Math.max(1, num(state.level) || 1)),
+        Math.min(10, Math.max(1, num(cloud.level) || 1)));
+      state.bestScore = Math.max(num(state.bestScore), num(cloud.bestScore));
+      state.bestByMode = mergeMaxMap(state.bestByMode, cloud.bestByMode);
+    }
+    var unlocked = {};
+    (Array.isArray(state.unlockedOutfits) ? state.unlockedOutfits : [1]).forEach(function (n) { unlocked[n] = true; });
+    (Array.isArray(cloud.unlockedOutfits) ? cloud.unlockedOutfits : []).forEach(function (n) { unlocked[n] = true; });
+    state.unlockedOutfits = Object.keys(unlocked).map(Number)
+      .filter(function (n) { return n >= 1 && n <= 10; }).sort(function (a, b) { return a - b; });
+    if (!state.unlockedOutfits.length) state.unlockedOutfits = [1];
+    if (cloudAhead && cloud.selectedOutfit) {
+      state.selectedOutfit = Math.min(10, Math.max(1, num(cloud.selectedOutfit) || 1));
+    }
+    if (state.unlockedOutfits.indexOf(state.selectedOutfit) === -1) {
+      state.selectedOutfit = state.unlockedOutfits[state.unlockedOutfits.length - 1];
+    }
+    if (!state.profile) state.profile = {};
+    if (cloud.username && (!state.profile.username || cloudAhead)) {
+      state.profile.username = String(cloud.username).slice(0, 16);
+      if (cloud.avatar) state.profile.avatar = String(cloud.avatar).slice(0, 8);
+      if (cloud.country) state.profile.country = String(cloud.country).slice(0, 2);
+      if (cloud.flag) state.profile.flag = String(cloud.flag).slice(0, 8);
+    }
+    if (state.profile.username) state.onboarded = true;
+    var cd = plainMap(cloud.daily), ld = plainMap(state.daily);
+    if (String(cd.lastClaimDate || '') > String(ld.lastClaimDate || '')) state.daily = cd;
+    var cm = plainMap(cloud.missions), lm = plainMap(state.missions);
+    if (String(cm.date || '') > String(lm.date || '')) state.missions = cm;
+    else if (cm.date && cm.date === lm.date) {
+      state.missions = {
+        date: lm.date,
+        progress: mergeMaxMap(lm.progress, cm.progress),
+        claimed: mergeMaxMap(lm.claimed, cm.claimed)
+      };
+    }
+    state.achievements = mergeMaxMap(state.achievements, cloud.achievements);
+    state.stats = mergeMaxMap(state.stats, cloud.stats);
+    state.records = mergeMaxMap(state.records, cloud.records);
+    return JSON.stringify(cloudDocOf(state)) !== before;
+  }
+
+  function cloudFingerprint(state) {
+    var d = cloudDocOf(state || {});
+    return [d.coins, d.lifetimeCoins, d.level, d.bestScore, d.username,
+      d.selectedOutfit, d.resetAt].join('|');
+  }
+
+  function markCloudPending(pending) {
+    if (stateRef && stateRef.cloudSyncPending !== pending) {
+      stateRef.cloudSyncPending = pending;
+      save();
+    }
+  }
+
+  function pushCloudSave(state, force) {
+    stateRef = state || stateRef;
+    if (!stateRef) return Promise.resolve(false);
+    if (!config() || status !== 'global' || !db || !uid || !mods) {
+      markCloudPending(true); /* queued: syncs when back online */
+      return Promise.resolve(false);
+    }
+    var fp = cloudFingerprint(stateRef);
+    if (!force && fp === lastCloudFingerprint) { markCloudPending(false); return Promise.resolve(true); }
+    if (cloudPushing) { markCloudPending(true); return Promise.resolve(false); }
+    cloudPushing = true;
+    var doc = cloudDocOf(stateRef);
+    doc.updatedAt = mods.firestore.serverTimestamp();
+    return mods.firestore.setDoc(mods.firestore.doc(db, 'players', uid), doc, { merge: true })
+      .then(function () {
+        cloudPushing = false;
+        lastCloudFingerprint = fp;
+        lastCloudPushAt = Date.now();
+        markCloudPending(false);
+        return true;
+      })
+      .catch(function (err) {
+        cloudPushing = false;
+        console.warn('[SheruBhai] Cloud save queued (will retry):', err && err.message);
+        markCloudPending(true);
+        return false;
+      });
+  }
+
+  /* Throttled: at most one cloud write per 5s from progress changes. */
+  function queueCloudSave(state) {
+    stateRef = state || stateRef;
+    if (!stateRef) return;
+    markCloudPending(true);
+    if (cloudTimer) return;
+    var wait = Math.max(0, 5000 - (Date.now() - lastCloudPushAt));
+    cloudTimer = setTimeout(function () {
+      cloudTimer = null;
+      pushCloudSave(stateRef);
+    }, wait);
+  }
+
+  function fetchCloudSave(state) {
+    stateRef = state || stateRef;
+    if (!db || !uid || !mods || !stateRef) return Promise.resolve(false);
+    return mods.firestore.getDoc(mods.firestore.doc(db, 'players', uid))
+      .then(function (snap) {
+        var changed = false;
+        if (snap.exists()) changed = mergeCloud(stateRef, snap.data() || {});
+        if (changed) {
+          save();
+          cloudListeners.slice().forEach(function (cb) {
+            try { cb(stateRef); } catch (e) { /* ignore */ }
+          });
+          try { window.dispatchEvent(new Event('sb-cloud-restored')); } catch (e) { /* ignore */ }
+        }
+        /* Local ahead (or first run): push our copy up. */
+        return pushCloudSave(stateRef, !snap.exists()).then(function () { return changed; });
+      })
+      .catch(function (err) {
+        console.warn('[SheruBhai] Cloud restore skipped:', err && err.message);
+        markCloudPending(true);
+        return false;
+      });
+  }
+
+  /* Gameplay saves locally every catch; poll fingerprint to sync progress. */
+  function startCloudSyncLoop() {
+    if (startCloudSyncLoop.started) return;
+    startCloudSyncLoop.started = true;
+    setInterval(function () {
+      if (!stateRef || status !== 'global') return;
+      if (cloudFingerprint(stateRef) !== lastCloudFingerprint) queueCloudSave(stateRef);
+    }, 15000);
+  }
+
   function init(state) {
     stateRef = state || stateRef;
     var cfg = config();
     if (!cfg) { setStatus('local'); return Promise.resolve(status); }
     if (status === 'global' && uid) {
-      return upsertProfile(stateRef).then(function () { return status; });
+      return upsertProfile(stateRef)
+        .then(function () { return pushCloudSave(stateRef); })
+        .then(function () { return status; });
     }
     if (initPromise) return initPromise;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -131,12 +332,30 @@
       return mods.auth.setPersistence(auth, mods.auth.browserLocalPersistence)
         .catch(function () { return null; });
     }).then(function () {
-      if (auth.currentUser) return auth.currentUser;
+      /* Wait for Firebase to restore the persisted device session first.
+         Checking auth.currentUser immediately can read null before restore
+         finishes and mint a NEW anonymous account on the same device. */
+      return new Promise(function (resolve) {
+        var done = false;
+        var unsub = mods.auth.onAuthStateChanged(auth, function (user) {
+          if (done) return;
+          done = true;
+          try { unsub(); } catch (e) { /* ignore */ }
+          resolve(user || null);
+        });
+        setTimeout(function () {
+          if (!done) { done = true; resolve(auth.currentUser || null); }
+        }, 4000);
+      });
+    }).then(function (existing) {
+      if (existing) return existing; /* same device = same account */
       return mods.auth.signInAnonymously(auth).then(function (cred) { return cred.user; });
     }).then(function (user) {
       uid = user && user.uid;
+      if (stateRef && uid) { stateRef.accountUid = uid; save(); }
       setStatus('global');
-      return upsertProfile(stateRef);
+      startCloudSyncLoop();
+      return upsertProfile(stateRef).then(function () { return fetchCloudSave(stateRef); });
     }).then(function () {
       initPromise = null;
       return syncPending(stateRef).then(function () { return status; });
@@ -215,6 +434,7 @@
 
   function submitSession(state, result) {
     stateRef = state || stateRef;
+    queueCloudSave(stateRef);
     if (!result || !result.sessionId) return Promise.resolve({ ok: false, mode: status });
     if (Number(result.durationSec) < 5) {
       // Too short to be a verified session (server minimum is 5s): keep it
@@ -344,7 +564,12 @@
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('online', function () {
       if (!config()) { setStatus('local'); return; }
-      init(stateRef).then(function () { return syncPending(stateRef); });
+      init(stateRef).then(function () { return syncPending(stateRef); })
+        .then(function () { return pushCloudSave(stateRef); });
+    });
+    window.addEventListener('pagehide', function () { pushCloudSave(stateRef); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') pushCloudSave(stateRef);
     });
     window.addEventListener('offline', function () {
       setStatus(config() ? 'offline' : 'local');
@@ -354,6 +579,13 @@
   SB.firebase = {
     init: init,
     status: function () { return status; },
+    uid: function () { return uid || (stateRef && stateRef.accountUid) || ''; },
+    pushCloudSave: pushCloudSave,
+    queueCloudSave: queueCloudSave,
+    fetchCloudSave: fetchCloudSave,
+    onCloudRestore: function (cb) { if (typeof cb === 'function') cloudListeners.push(cb); },
+    _mergeCloud: mergeCloud,
+    _cloudDocOf: cloudDocOf,
     submitSession: submitSession,
     fetchLeaderboard: fetchLeaderboard,
     syncPending: syncPending,

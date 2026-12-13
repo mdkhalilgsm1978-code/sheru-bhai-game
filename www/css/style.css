@@ -1171,3 +1171,42 @@ body{font-weight:700}
   pointer-events:auto;position:relative;z-index:11;cursor:pointer;
   touch-action:manipulation}
 .hud button img,.move-controls button img,.btn-move svg{pointer-events:none}
+
+/* ================= v1.4.3 bulletproof pause button =================
+   On narrow phones the HUD row (player pill + score + coins + sound +
+   pause) overflowed 360px and pushed pause off-screen/clipped, so taps
+   never landed. Pause now lives OUTSIDE the HUD flow, pinned top-right
+   of screen-game; HUD reserves 72px on the right so no chip slides
+   under it. Row 1 is compacted to fit 360px with room to spare. */
+.hud{padding-right:calc(72px + var(--safe-right))}
+#btnPause{
+  position:absolute;top:calc(8px + var(--safe-top));
+  right:calc(10px + var(--safe-right));
+  width:54px;height:54px;z-index:30;overflow:hidden;
+  pointer-events:auto;touch-action:manipulation;cursor:pointer;
+}
+#btnPause img{width:100%;height:100%;object-fit:fill;pointer-events:none}
+.hud-row{gap:5px}
+.hud-player{gap:5px;padding:3px 7px 3px 3px}
+.hud-player img{width:34px;height:34px}
+.hud-chip{padding:4px 4px;overflow:hidden}
+.hud-label{font-size:.55rem}
+.hud-value{font-size:.95rem;font-variant-numeric:tabular-nums}
+#hudScore{font-size:1.1rem}
+.hud-coin-img{width:16px;height:16px;vertical-align:-3px}
+#btnSound{width:40px;height:40px;align-self:center;overflow:hidden}
+#btnSound img,#btnSound svg{width:100%;height:100%;pointer-events:none}
+.hud button svg{pointer-events:none}
+
+@media (max-width:400px){
+  /* name hidden, Lv kept — frees ~70px in row 1 */
+  .hud-player-text b{display:none}
+  .hud-player-text small{font-size:.72rem;white-space:nowrap}
+  .hud-chip{flex:1.2}
+  .hud-row .hud-score-chip{flex:1}
+  .hud-value{font-size:.85rem;letter-spacing:-.02em}
+  #hudScore{font-size:1rem}
+  .hud-coin-img{width:14px;height:14px}
+  .hud-level{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .hud-next{display:none}
+}

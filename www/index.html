@@ -130,7 +130,6 @@
           <span class="hud-value"><img class="hud-coin-img" data-asset="item-coin" alt=""> <span id="hudCoins">0</span></span>
         </div>
         <button id="btnSound" class="img-btn btn-hud-img" type="button" aria-label="Sound on/off"><img data-asset="set-sfx" alt=""></button>
-        <button id="btnPause" class="img-btn btn-hud-img" type="button" aria-label="Pause"><img data-asset="btn-pause" alt="Pause"></button>
       </div>
       <div class="hud-row hud-row-2">
         <div class="hud-pill"><span id="hudHearts" class="hud-hearts">❤️❤️❤️</span></div>
@@ -143,6 +142,8 @@
       </div>
       <div id="powerupChips" class="powerup-chips"></div>
     </div>
+
+    <button id="btnPause" class="img-btn btn-hud-img" type="button" aria-label="Pause"><img data-asset="btn-pause" alt="Pause"></button>
 
     <div id="powerupBanner" class="powerup-banner hidden"></div>
 
@@ -277,6 +278,10 @@
       </select>
       <button id="btnSaveProfile" class="btn btn-big btn-gold" type="button">Save Profile</button>
     </div>
+    <div class="card device-account-card">
+      <h3 class="card-title">📱 Device Account</h3>
+      <p id="profileDeviceAccount" class="device-account-line">Auto-detected on this device</p>
+    </div>
     <h3 class="section-title"><img class="title-icon" data-asset="set-book" alt=""> Your Stats</h3>
     <div id="statsGrid" class="stats-grid"></div>
   </section>
@@ -322,6 +327,10 @@
         <span class="setting-label"><img class="setting-icon" data-asset="set-trophy" alt=""><span>Leaderboard</span></span>
         <span id="firebaseStatus" class="status-pill">Local Mode</span>
       </div>
+      <div class="settings-row">
+        <span class="setting-label"><span>📱 Device Account</span></span>
+        <span id="settingsDeviceAccount" class="status-pill">…</span>
+      </div>
     </div>
 
     <div class="card howto">
@@ -340,7 +349,7 @@
       <img class="about-logo" data-asset="logo" alt="SHERU BHAI">
       <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
       Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
-      Version <span id="appVersion">1.4.2</span></p>
+      Version <span id="appVersion">1.5.0</span></p>
     </div>
 
     <button id="btnReset" class="btn btn-big btn-red btn-reset" type="button"><img class="title-icon" data-asset="set-reset" alt=""> Reset Progress</button>

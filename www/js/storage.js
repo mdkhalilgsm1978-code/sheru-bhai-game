@@ -6,6 +6,8 @@
   var SB = (window.SB = window.SB || {});
 
   var KEY = 'sheru-bhai-save-v1';
+  var DEVICE_KEY = 'sheru-bhai-device-id';
+  var deviceMemory = null;
   var VERSION = 1;
 
   /* In-memory fallback if localStorage is unavailable (private mode etc.). */
@@ -31,6 +33,41 @@
     try {
       if (window.localStorage) window.localStorage.removeItem(KEY);
     } catch (e) { /* ignore */ }
+  }
+
+  function lsGetKey(k) {
+    try { return window.localStorage ? window.localStorage.getItem(k) : null; }
+    catch (e) { return null; }
+  }
+  function lsSetKey(k, v) {
+    try { if (window.localStorage) window.localStorage.setItem(k, v); } catch (e) { /* ignore */ }
+  }
+  function newUuid() {
+    try {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    } catch (e) { /* fall through */ }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+      var r = Math.floor(Math.random() * 16);
+      var v = c === 'x' ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+  function validDeviceId(v) { return typeof v === 'string' && v.length >= 8 && v.length <= 64; }
+  /* One account per device: the deviceId is generated ONCE and then reused
+     forever (localStorage key + inside the save). Never regenerated while
+     either copy survives. */
+  function ensureDeviceId(state) {
+    var id = lsGetKey(DEVICE_KEY) || deviceMemory ||
+      (state && validDeviceId(state.deviceId) ? state.deviceId : null);
+    if (!validDeviceId(id)) id = newUuid();
+    deviceMemory = id;
+    lsSetKey(DEVICE_KEY, id);
+    if (state) state.deviceId = id;
+    return id;
+  }
+  function deviceShortId(state) {
+    var id = ensureDeviceId(state || null);
+    return id.slice(-6).toUpperCase();
   }
 
   function defaultState() {
@@ -70,7 +107,11 @@
         allTime: 0
       },
       pendingSessions: [],
-      onboarded: false
+      onboarded: false,
+      deviceId: '',
+      accountUid: '',
+      cloudSyncPending: false,
+      resetAt: 0
     };
   }
 
@@ -138,20 +179,28 @@
 
   function load() {
     var raw = lsGet();
-    if (!raw) return defaultState();
-    try {
-      var parsed = JSON.parse(raw);
-      if (!isPlainObject(parsed)) return defaultState();
-      return sanitize(mergeDefaults(defaultState(), parsed));
-    } catch (e) {
-      return defaultState(); /* corrupted save: start fresh, never crash */
+    var state;
+    if (!raw) {
+      state = defaultState();
+    } else {
+      try {
+        var parsed = JSON.parse(raw);
+        state = isPlainObject(parsed)
+          ? sanitize(mergeDefaults(defaultState(), parsed))
+          : defaultState();
+      } catch (e) {
+        state = defaultState(); /* corrupted save: start fresh, never crash */
+      }
     }
+    ensureDeviceId(state); /* returning device: same account, auto-detected */
+    return state;
   }
 
   function save(state) {
     if (!isPlainObject(state)) return false;
     try {
       state.version = VERSION;
+      ensureDeviceId(state);
       lsSet(JSON.stringify(state));
       return true;
     } catch (e) {
@@ -160,8 +209,12 @@
   }
 
   function reset() {
+    var id = ensureDeviceId(null);
     lsRemove();
-    return defaultState();
+    var fresh = defaultState();
+    fresh.deviceId = id; /* reset progress, NOT the device account */
+    lsSetKey(DEVICE_KEY, id);
+    return fresh;
   }
 
   /* ---- record keys -------------------------------------------------- */
@@ -228,6 +281,12 @@
     /* helpers exposed for UI convenience */
     dailyKey: dailyKey,
     weeklyKey: weeklyKey,
-    KEY: KEY
+    KEY: KEY,
+    DEVICE_KEY: DEVICE_KEY
+  };
+  SB.device = {
+    ensureId: ensureDeviceId,
+    id: function (state) { return ensureDeviceId(state || null); },
+    shortId: deviceShortId
   };
 })();
