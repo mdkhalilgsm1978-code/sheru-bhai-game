@@ -1,0 +1,1084 @@
+/* ============================================================================
+   SHERU BHAI — SB.ui
+   All screen navigation, rendering and button wiring. The engine (SB.game)
+   owns gameplay + coin/lifetime/stats crediting + level-up unlock/reward;
+   this file displays, persists, and does missions/achievements bookkeeping.
+   ============================================================================ */
+(function () {
+  'use strict';
+  var SB = (window.SB = window.SB || {});
+
+  var state = null;
+  var currentScreen = 'screen-menu';
+  var currentModeKind = 'classic';
+  var currentModeId = 'classic';
+  var levelAtGameStart = 1;
+  var lastGameOverSession = null;
+  var resumeAfterLevelUp = null;
+  var heroRaf = null;
+  var coinsRain = [];
+  var hudCache = {};
+  var bannerTimer = null;
+  var toastTimer = null;
+  var audioBooted = false;
+  var pickedAvatar = null;
+  var lbTab = 'global';
+  var lbRequestSeq = 0;
+
+  /* ---------------- definitions ---------------- */
+  var MISSIONS = [
+    { id: 'banknotes100', icon: '💵', title: 'Catch 100 banknotes', target: 100, reward: 300 },
+    { id: 'goldCoins10', icon: '🪙', title: 'Collect 10 gold coins', target: 10, reward: 400 },
+    { id: 'diamonds5', icon: '💎', title: 'Collect 5 diamonds', target: 5, reward: 600 },
+    { id: 'noTaxGame1', icon: '🧾', title: 'Finish a game with no Tax Man hits', target: 1, reward: 250 },
+    { id: 'playGames5', icon: '🎮', title: 'Play 5 games', target: 5, reward: 350 },
+    { id: 'earnCoins2000', icon: '💰', title: 'Earn 2,000 coins', target: 2000, reward: 500 },
+    { id: 'reachLevel1', icon: '👑', title: 'Level up once', target: 1, reward: 1000 }
+  ];
+  var ACHIEVEMENTS = [
+    { id: 'firstCatch', icon: '🎯', title: 'First Catch', sub: 'Catch your very first item', reward: 100,
+      test: function (s) { return (s.stats.itemsCollected || 0) >= 1; } },
+    { id: 'first1000', icon: '💵', title: 'First 1,000', sub: 'Earn 1,000 lifetime coins', reward: 250,
+      test: function (s) { return (s.lifetimeCoins || 0) >= 1000; } },
+    { id: 'goldCollector', icon: '🪙', title: 'Gold Collector', sub: 'Collect 50 gold coins in total', reward: 500,
+      test: function (s) { return (s.stats.goldCoins || 0) >= 50; } },
+    { id: 'diamondHunter', icon: '💎', title: 'Diamond Hunter', sub: 'Collect 25 diamonds in total', reward: 750,
+      test: function (s) { return (s.stats.diamonds || 0) >= 25; } },
+    { id: 'taxSurvivor', icon: '🛡️', title: 'Tax Survivor', sub: 'Finish 3 games with no Tax Man hits', reward: 500,
+      test: function (s) { return (s.stats.noTaxGames || 0) >= 3; } },
+    { id: 'millionaire', icon: '🤑', title: 'Millionaire', sub: 'Reach Level 5 — Millionaire', reward: 2000,
+      test: function (s) { return (s.level || 1) >= 5; } },
+    { id: 'billionaire', icon: '💸', title: 'Billionaire', sub: 'Reach Level 7 — Billionaire', reward: 5000,
+      test: function (s) { return (s.level || 1) >= 7; } },
+    { id: 'royalKing', icon: '👑', title: 'Royal King', sub: 'Reach Level 9 — Royal King', reward: 10000,
+      test: function (s) { return (s.level || 1) >= 9; } },
+    { id: 'globalChampion', icon: '🌍', title: 'Global Champion', sub: 'Reach #1 on the global leaderboard', reward: 20000,
+      test: function () { return false; } } // unlocked only via a verified global rank 1
+  ];
+  var OUTFIT_EMOJI = ['🧑', '💪', '🏪', '💼', '🤑', '💎', '🏦', '🏢', '👑', '🦁'];
+
+  /* ---------------- tiny helpers ---------------- */
+  function $(id) { return document.getElementById(id); }
+  function fmt(n) { return Math.floor(Number(n) || 0).toLocaleString('en-US'); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function todayKey(offsetDays) {
+    var d = new Date();
+    d.setDate(d.getDate() + (offsetDays || 0));
+    var m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+  function save() { try { SB.storage.save(state); } catch (e) { console.warn(e); } }
+  function sound(name) {
+    try { if (SB.audio && SB.audio.play) SB.audio.play(name); } catch (e) { /* audio is optional */ }
+  }
+  function toast(message) {
+    var el = $('toast');
+    el.textContent = message;
+    el.classList.remove('hidden', 'show');
+    void el.offsetWidth; // restart the pop animation
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 2600);
+  }
+  function levels() {
+    return (SB.config && Array.isArray(SB.config.levels) && SB.config.levels.length)
+      ? SB.config.levels : [{ level: 1, name: 'Poor Sheru', threshold: 0, outfit: 'Poor Sheru', reward: 0 }];
+  }
+  function levelInfo(level) {
+    var list = levels();
+    for (var i = 0; i < list.length; i++) if (list[i].level === level) return list[i];
+    return list[Math.min(list.length - 1, Math.max(0, (level || 1) - 1))];
+  }
+  function outfitLabel(info) {
+    if (!info) return '';
+    if (typeof info.outfit === 'string') return info.outfit;
+    if (info.outfit && info.outfit.name) return info.outfit.name;
+    return info.name || '';
+  }
+  function dailyRewards() {
+    var r = SB.config && SB.config.dailyRewards;
+    return (Array.isArray(r) && r.length === 7) ? r : [100, 200, 300, 500, 750, 1000, 1500];
+  }
+  /* Resolve the engine's mode id for a mode kind from SB.config.modes,
+     whatever shape part A chose (array of {id,name} or an object map). */
+  function resolveModeId(kind) {
+    var fallback = { classic: 'classic', time: 'time', goldrush: 'goldrush', survival: 'survival' }[kind] || kind;
+    var modes = SB.config && SB.config.modes;
+    if (!modes) return fallback;
+    var entries = [];
+    if (Array.isArray(modes)) {
+      modes.forEach(function (m) {
+        if (typeof m === 'string') entries.push({ id: m, label: m });
+        else if (m) entries.push({ id: m.id || m.key || m.name, label: (m.id || '') + ' ' + (m.name || '') });
+      });
+    } else if (typeof modes === 'object') {
+      Object.keys(modes).forEach(function (k) {
+        var m = modes[k];
+        entries.push({ id: k, label: k + ' ' + ((m && m.name) || '') });
+      });
+    }
+    var needle = { classic: /classic/i, time: /time/i, goldrush: /gold/i, survival: /survival/i }[kind];
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].id && needle.test(String(entries[i].label))) return entries[i].id;
+    }
+    return fallback;
+  }
+  function fitCanvas(canvas) {
+    var rect = canvas.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(rect.width));
+    var h = Math.max(1, Math.round(rect.height));
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+  function drawSheruScene(canvas, level, t, mood) {
+    if (!canvas || !SB.character) return;
+    var f = fitCanvas(canvas);
+    try {
+      SB.character.drawBackground(f.ctx, f.w, f.h, level, t);
+      SB.character.draw(f.ctx, f.w / 2, f.h * 0.94, f.h * 0.74, level, {
+        t: t, lean: Math.sin(t * 1.6) * 0.06, mood: mood || 'happy', moving: false, shield: false
+      });
+    } catch (e) { console.warn('[SheruBhai] character draw failed', e); }
+  }
+
+  /* ---------------- navigation ---------------- */
+  function showScreen(id) {
+    currentScreen = id;
+    var screens = document.querySelectorAll('.screen');
+    for (var i = 0; i < screens.length; i++) {
+      screens[i].classList.toggle('active', screens[i].id === id);
+    }
+    if (id === 'screen-menu') { renderMenu(); startHeroLoop(); }
+    else stopHeroLoop();
+    if (id === 'screen-upgrade') renderUpgrade();
+    if (id === 'screen-missions') renderMissions();
+    if (id === 'screen-leaderboard') renderLeaderboard();
+    if (id === 'screen-daily') renderDaily();
+    if (id === 'screen-profile') renderProfile();
+    if (id === 'screen-settings') renderSettings();
+    var el = $(id);
+    if (el) el.scrollTop = 0;
+  }
+  function showOverlay(id) { $(id).classList.remove('hidden'); }
+  function hideOverlay(id) { $(id).classList.add('hidden'); }
+  function anyOverlayOpen() {
+    return !!document.querySelector('.overlay:not(.hidden)');
+  }
+
+  /* ---------------- menu ---------------- */
+  function ensureDailyMissions() {
+    if (!state.missions) state.missions = { date: '', progress: {}, claimed: {} };
+    if (state.missions.date !== todayKey(0)) {
+      state.missions = { date: todayKey(0), progress: {}, claimed: {} };
+      save();
+    }
+    if (!state.missions.progress) state.missions.progress = {};
+    if (!state.missions.claimed) state.missions.claimed = {};
+  }
+  function missionClaimable() {
+    ensureDailyMissions();
+    return MISSIONS.some(function (m) {
+      return !state.missions.claimed[m.id] &&
+        (state.missions.progress[m.id] || 0) >= m.target;
+    }) || ACHIEVEMENTS.some(function (a) {
+      return state.achievements && state.achievements.unlocked[a.id] &&
+        !state.achievements.claimed[a.id];
+    });
+  }
+  function renderCoins() {
+    var text = fmt(state.coins);
+    $('playerCoins').textContent = text;
+    var mirrors = document.querySelectorAll('.coins-mirror');
+    for (var i = 0; i < mirrors.length; i++) mirrors[i].textContent = text;
+  }
+  function renderMenu() {
+    var p = state.profile || {};
+    $('playerAvatar').textContent = p.avatar || '🦁';
+    $('playerName').textContent = (p.flag ? p.flag + ' ' : '') + (p.username || 'SheruFan');
+    $('playerLevel').textContent = 'Lv ' + (state.level || 1);
+    $('playerRank').textContent = levelInfo(state.level || 1).name;
+    $('playerBest').textContent = fmt(state.bestScore);
+    renderCoins();
+    $('dotMissions').classList.toggle('hidden', !missionClaimable());
+    $('dotDaily').classList.toggle('hidden', !dailyInfo().claimable);
+    updateBadge(SB.firebase ? SB.firebase.status() : 'local');
+  }
+  function updateBadge(status) {
+    var badge = $('onlineBadge');
+    var label = {
+      local: '● Local Mode', connecting: '● Connecting…',
+      global: '● Online • Global', offline: '● Offline'
+    }[status] || '● Local Mode';
+    badge.textContent = label;
+    badge.className = 'online-badge ' + status;
+    var fb = $('firebaseStatus');
+    if (fb) {
+      fb.textContent = {
+        local: 'Local Mode', connecting: 'Connecting…',
+        global: 'Online • Global Leaderboard', offline: 'Offline — will sync later'
+      }[status] || 'Local Mode';
+    }
+  }
+  function startHeroLoop() {
+    if (heroRaf) return;
+    var canvas = $('menuCanvas');
+    if (!coinsRain.length) {
+      for (var i = 0; i < 26; i++) {
+        coinsRain.push({
+          x: Math.random(), y: Math.random(), r: 3 + Math.random() * 6,
+          speed: 0.05 + Math.random() * 0.12, sway: Math.random() * Math.PI * 2,
+          sparkle: Math.random() < 0.3
+        });
+      }
+    }
+    var frame = function (now) {
+      if (currentScreen !== 'screen-menu') { heroRaf = null; return; }
+      var t = now / 1000;
+      var level = state.selectedOutfit || state.level || 1;
+      drawSheruScene(canvas, level, t, 'happy');
+      // Gold-coin rain + sparkles over the hero scene.
+      var f = fitCanvas(canvas);
+      var ctx = f.ctx;
+      coinsRain.forEach(function (c) {
+        c.y += c.speed / 60;
+        if (c.y > 1.05) { c.y = -0.05; c.x = Math.random(); }
+        var x = (c.x + Math.sin(t * 2 + c.sway) * 0.012) * f.w;
+        var y = c.y * f.h;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, c.r, 0, Math.PI * 2);
+        ctx.fillStyle = c.sparkle ? 'rgba(255,255,255,0.9)' : 'rgba(255,215,0,0.92)';
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = 'rgba(184,134,11,0.9)';
+        ctx.stroke();
+        if (!c.sparkle && c.r > 5) {
+          ctx.fillStyle = 'rgba(146,100,0,0.95)';
+          ctx.font = '900 ' + Math.round(c.r * 1.25) + 'px sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('$', x, y + 0.5);
+        }
+        ctx.restore();
+      });
+      heroRaf = requestAnimationFrame(frame);
+    };
+    heroRaf = requestAnimationFrame(frame);
+  }
+  function stopHeroLoop() {
+    if (heroRaf) cancelAnimationFrame(heroRaf);
+    heroRaf = null;
+  }
+
+  /* ---------------- game flow ---------------- */
+  function startGame(kind) {
+    currentModeKind = kind || currentModeKind;
+    currentModeId = resolveModeId(currentModeKind);
+    levelAtGameStart = state.level || 1;
+    lastGameOverSession = null;
+    hudCache = {};
+    hideOverlay('overlay-modes');
+    hideOverlay('overlay-pause');
+    hideOverlay('overlay-gameover');
+    hideOverlay('overlay-levelup');
+    showScreen('screen-game');
+    var canvas = $('gameCanvas');
+    fitCanvas(canvas); // size the backing store before the engine takes over
+    $('powerupChips').innerHTML = '';
+    $('powerupBanner').classList.add('hidden');
+    setHudText('hudScore', '0'); setHudText('hudCoins', '0');
+    updateLevelHud(state.level || 1, null, null);
+    try {
+      SB.game.start(canvas, currentModeId, state, {
+        onHud: onHud,
+        onLevelUp: onLevelUp,
+        onGameOver: onGameOver,
+        onPowerup: onPowerup,
+        onTax: onTax,
+        onAutoPause: onAutoPause
+      });
+    } catch (err) {
+      console.error('[SheruBhai] game start failed', err);
+      toast('😢 The game could not start. Please try again.');
+      showScreen('screen-menu');
+    }
+  }
+  function setHudText(id, text) {
+    if (hudCache[id] === text) return;
+    hudCache[id] = text;
+    $(id).textContent = text;
+  }
+  function updateLevelHud(level, progress01, nextThreshold) {
+    var info = levelInfo(level);
+    setHudText('hudLevel', 'Lv ' + level + ' • ' + info.name);
+    var pct = progress01 == null ? null : Math.max(0, Math.min(1, progress01)) * 100;
+    if (pct == null) {
+      var next = SB.config && SB.config.nextLevel ? SB.config.nextLevel(state.lifetimeCoins || 0) : null;
+      if (next) {
+        var span = Math.max(1, next.threshold - info.threshold);
+        pct = Math.max(0, Math.min(1, ((state.lifetimeCoins || 0) - info.threshold) / span)) * 100;
+        nextThreshold = next.threshold;
+      } else pct = 100;
+    }
+    var pctText = pct.toFixed(1) + '%';
+    if (hudCache.progress !== pctText) {
+      hudCache.progress = pctText;
+      $('hudProgressFill').style.width = pctText;
+    }
+    setHudText('hudNext', nextThreshold ? 'Next: ' + fmt(nextThreshold) : 'MAX LEVEL 👑');
+  }
+  function onHud(hud) {
+    if (!hud) return;
+    setHudText('hudScore', fmt(hud.score));
+    setHudText('hudCoins', fmt(hud.coins));
+    updateLevelHud(hud.level || state.level || 1, hud.progress01, hud.nextThreshold);
+    var hearts = hud.hearts;
+    var heartsText = (hearts == null) ? '❤️ —'
+      : hearts > 5 ? '❤️ × ' + hearts
+      : hearts > 0 ? new Array(hearts + 1).join('❤️') : '💔';
+    setHudText('hudHearts', heartsText);
+    var timeText = '⏱ --';
+    var urgent = false;
+    if (hud.timeLeft != null && isFinite(hud.timeLeft)) {
+      var secs = Math.max(0, Math.ceil(hud.timeLeft));
+      timeText = '⏱ ' + (secs >= 60
+        ? Math.floor(secs / 60) + ':' + ('0' + (secs % 60)).slice(-2)
+        : secs + 's');
+      urgent = secs <= 10;
+    }
+    setHudText('hudTime', timeText);
+    if (hudCache.urgent !== urgent) {
+      hudCache.urgent = urgent;
+      $('hudTime').classList.toggle('urgent', urgent);
+    }
+    var chips = Array.isArray(hud.powerups) ? hud.powerups : [];
+    var sig = chips.map(function (p) {
+      return p.name + ':' + (p.secondsLeft == null ? 'inf' : Math.ceil(p.secondsLeft));
+    }).join('|');
+    if (hudCache.chips !== sig) {
+      hudCache.chips = sig;
+      $('powerupChips').innerHTML = chips.map(function (p) {
+        var when = p.secondsLeft == null ? '' : ' ' + Math.ceil(p.secondsLeft) + 's';
+        return '<span class="powerup-chip">' + esc(p.icon || '⭐') + ' ' +
+          esc(p.label || p.name) + when + '</span>';
+      }).join('');
+    }
+  }
+  function showBanner(text) {
+    var banner = $('powerupBanner');
+    banner.textContent = text;
+    banner.classList.remove('hidden', 'show');
+    void banner.offsetWidth;
+    banner.classList.add('show');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(function () { banner.classList.add('hidden'); }, 1700);
+  }
+  function onPowerup(name, label) {
+    // (engine plays the powerup sound)
+    showBanner('⭐ ' + (label || name) + '!');
+  }
+  function onTax(amount, blocked) {
+    if (blocked) { showBanner('🛡️ Shield blocked the Tax Man!'); return; }
+    // (engine plays the tax sound)
+    showBanner('🧾 Tax Man took ' + fmt(amount) + ' coins!');
+  }
+  function onLevelUp(newLevel, reward, resumeFn) {
+    // (engine plays the levelup sound)
+    resumeAfterLevelUp = typeof resumeFn === 'function' ? resumeFn : null;
+    var info = levelInfo(newLevel);
+    $('levelupName').textContent = 'Lv ' + newLevel + ' • ' + info.name;
+    $('levelupReward').textContent = reward
+      ? 'New outfit unlocked! Reward: 🪙 ' + fmt(reward)
+      : 'New outfit unlocked!';
+    showOverlay('overlay-levelup');
+    drawSheruScene($('levelupCanvas'), newLevel, performance.now() / 1000, 'happy');
+    renderCoins();
+  }
+  function onAutoPause() {
+    if (currentScreen !== 'screen-game') return;
+    if (!$('overlay-gameover').classList.contains('hidden')) return;
+    if (!$('overlay-levelup').classList.contains('hidden')) return;
+    showOverlay('overlay-pause');
+  }
+  function pauseGame() {
+    if (currentScreen !== 'screen-game') return;
+    try { SB.game.pause(); } catch (e) { /* engine may already be paused */ }
+    showOverlay('overlay-pause');
+  }
+  function resumeGame() {
+    hideOverlay('overlay-pause');
+    try { SB.game.resume(); } catch (e) { /* ignore */ }
+  }
+  function goHome() {
+    try { if (SB.game.isRunning()) SB.game.stop(); } catch (e) { /* ignore */ }
+    hideOverlay('overlay-pause');
+    hideOverlay('overlay-gameover');
+    hideOverlay('overlay-levelup');
+    showScreen('screen-menu');
+  }
+
+  function checkAchievements() {
+    if (!state.achievements) state.achievements = { unlocked: {}, claimed: {} };
+    if (!state.achievements.unlocked) state.achievements.unlocked = {};
+    if (!state.achievements.claimed) state.achievements.claimed = {};
+    var newly = [];
+    ACHIEVEMENTS.forEach(function (a) {
+      if (!state.achievements.unlocked[a.id] && a.test(state)) {
+        state.achievements.unlocked[a.id] = todayKey(0);
+        newly.push(a);
+      }
+    });
+    return newly;
+  }
+  function unlockGlobalChampionIfEarned(ownRank, mode) {
+    if (mode !== 'global' || ownRank !== 1) return;
+    if (!state.achievements) state.achievements = { unlocked: {}, claimed: {} };
+    if (!state.achievements.unlocked.globalChampion) {
+      state.achievements.unlocked.globalChampion = todayKey(0);
+      save();
+      toast('🌍 Achievement unlocked: Global Champion! Claim it in Missions.');
+      if (currentScreen === 'screen-menu') renderMenu();
+      if (currentScreen === 'screen-missions') renderMissions();
+    }
+  }
+
+  function onGameOver(result) {
+    if (!result) return;
+    if (result.sessionId && result.sessionId === lastGameOverSession) return;
+    lastGameOverSession = result.sessionId || null;
+    // (engine plays the gameover/victory sound)
+    hideOverlay('overlay-pause');
+    hideOverlay('overlay-levelup');
+
+    // Missions progress (daily-reset aware).
+    ensureDailyMissions();
+    var progress = state.missions.progress;
+    progress.banknotes100 = (progress.banknotes100 || 0) + (result.banknotes || 0);
+    progress.goldCoins10 = (progress.goldCoins10 || 0) + (result.goldCoins || 0);
+    progress.diamonds5 = (progress.diamonds5 || 0) + (result.diamonds || 0);
+    progress.noTaxGame1 = Math.max(progress.noTaxGame1 || 0, result.taxHits === 0 ? 1 : 0);
+    progress.playGames5 = (progress.playGames5 || 0) + 1;
+    progress.earnCoins2000 = (progress.earnCoins2000 || 0) + (result.coinsCollected || 0);
+    if ((state.level || 1) > levelAtGameStart) {
+      progress.reachLevel1 = Math.max(progress.reachLevel1 || 0, 1);
+    }
+
+    if (!state.stats) state.stats = {};
+    state.stats.gamesPlayed = (state.stats.gamesPlayed || 0) + 1;
+
+    var record = { isBest: false };
+    try { record = SB.storage.recordScore(state, result) || record; }
+    catch (e) { console.warn('[SheruBhai] recordScore failed', e); }
+
+    var newly = checkAchievements();
+    save();
+    renderCoins();
+
+    // Server-verified submission (queues offline; no-op in local mode).
+    if (SB.firebase) {
+      SB.firebase.submitSession(state, result).then(function (res) {
+        if (res && res.ok) {
+          return SB.firebase.fetchLeaderboard('global', state).then(function (lb) {
+            unlockGlobalChampionIfEarned(lb.ownRank, lb.mode);
+          });
+        }
+        return null;
+      }).catch(function () { /* firebase layer already degrades gracefully */ });
+    }
+
+    $('goNewBest').classList.toggle('hidden', !record.isBest);
+    $('goScore').textContent = fmt(result.score);
+    $('goCoins').textContent = '+' + fmt(result.coinsCollected);
+    $('goTax').textContent = '-' + fmt(result.taxPenalty);
+    $('goBest').textContent = fmt(state.bestScore);
+    $('goLevel').textContent = 'Lv ' + (state.level || 1) + ' ' + levelInfo(state.level || 1).name;
+    $('goAchievements').innerHTML = newly.length
+      ? newly.map(function (a) {
+          return '<span class="go-ach">' + a.icon + ' Achievement unlocked: ' +
+            esc(a.title) + ' — claim 🪙 ' + fmt(a.reward) + ' in Missions!</span>';
+        }).join('')
+      : '';
+    showOverlay('overlay-gameover');
+  }
+
+  /* ---------------- upgrade ---------------- */
+  function renderUpgrade() {
+    renderCoins();
+    var selected = state.selectedOutfit || state.level || 1;
+    var info = levelInfo(selected);
+    drawSheruScene($('upgradeCanvas'), selected, performance.now() / 1000, 'happy');
+    $('upgradeCurrent').textContent = 'Lv ' + info.level + ' • ' + info.name +
+      (outfitLabel(info) && outfitLabel(info) !== info.name ? ' — ' + outfitLabel(info) : '');
+    var next = null;
+    levels().forEach(function (l) { if (!next && l.level === (state.level || 1) + 1) next = l; });
+    if (next) {
+      var need = Math.max(0, next.threshold - (state.lifetimeCoins || 0));
+      $('upgradeNext').textContent = 'Next: Lv ' + next.level + ' ' + next.name +
+        ' — ' + fmt(need) + ' more lifetime coins';
+      var span = Math.max(1, next.threshold - levelInfo(state.level || 1).threshold);
+      var pct = Math.max(0, Math.min(1,
+        ((state.lifetimeCoins || 0) - levelInfo(state.level || 1).threshold) / span)) * 100;
+      $('upgradeProgressFill').style.width = pct.toFixed(1) + '%';
+      $('upgradeProgressText').textContent =
+        fmt(state.lifetimeCoins) + ' / ' + fmt(next.threshold) + ' lifetime coins';
+    } else {
+      $('upgradeNext').textContent = '👑 Maximum level reached — Ultimate Emperor!';
+      $('upgradeProgressFill').style.width = '100%';
+      $('upgradeProgressText').textContent = fmt(state.lifetimeCoins) + ' lifetime coins';
+    }
+    var unlocked = Array.isArray(state.unlockedOutfits) ? state.unlockedOutfits : [];
+    $('outfitGrid').innerHTML = levels().map(function (l) {
+      var isUnlocked = unlocked.indexOf(l.level) >= 0 || l.level <= (state.level || 1);
+      var cls = 'outfit-card' + (isUnlocked ? '' : ' locked') +
+        (l.level === selected ? ' selected' : '');
+      return '<button type="button" class="' + cls + '" data-outfit="' + l.level + '">' +
+        '<span class="outfit-emoji">' + (OUTFIT_EMOJI[l.level - 1] || '👑') + '</span>' +
+        '<span class="outfit-level">LEVEL ' + l.level + '</span>' +
+        '<span class="outfit-name">' + esc(l.name) + '</span>' +
+        '<span class="outfit-threshold">' +
+        (isUnlocked ? esc(outfitLabel(l)) : '🔒 ' + fmt(l.threshold) + ' lifetime coins') +
+        '</span></button>';
+    }).join('');
+    var cards = $('outfitGrid').querySelectorAll('.outfit-card');
+    cards.forEach(function (card) {
+      card.addEventListener('click', function () {
+        var level = Number(card.getAttribute('data-outfit'));
+        var isUnlocked = unlocked.indexOf(level) >= 0 || level <= (state.level || 1);
+        if (!isUnlocked) {
+          sound('click');
+          toast('🔒 Reach ' + fmt(levelInfo(level).threshold) +
+            ' lifetime coins to unlock ' + levelInfo(level).name + '!');
+          return;
+        }
+        state.selectedOutfit = level;
+        save();
+        sound('coin');
+        toast('👔 Sheru is now wearing: ' + levelInfo(level).name);
+        renderUpgrade();
+      });
+    });
+  }
+
+  /* ---------------- missions & achievements ---------------- */
+  function claimRewardCoins(amount, soundName) {
+    // Claim rewards add spendable coins only — never lifetimeCoins,
+    // so claiming cannot inflate Sheru's level.
+    state.coins = (state.coins || 0) + amount;
+    sound(soundName || 'coin');
+    save();
+    renderCoins();
+  }
+  function renderMissions() {
+    renderCoins();
+    ensureDailyMissions();
+    $('missionsDate').textContent = '• resets daily';
+    $('missionsList').innerHTML = MISSIONS.map(function (m) {
+      var done = Math.min(m.target, state.missions.progress[m.id] || 0);
+      var claimed = !!state.missions.claimed[m.id];
+      var complete = done >= m.target;
+      var pct = Math.round((done / m.target) * 100);
+      var action = claimed
+        ? '<span class="claimed-tag">✓ Claimed</span>'
+        : '<button type="button" class="claim-btn" data-mission="' + m.id + '"' +
+          (complete ? '' : ' disabled') + '>Claim<br>🪙 ' + fmt(m.reward) + '</button>';
+      return '<div class="list-card"><div class="list-icon">' + m.icon + '</div>' +
+        '<div class="list-main"><div class="list-title">' + esc(m.title) + '</div>' +
+        '<div class="list-sub">' + fmt(done) + ' / ' + fmt(m.target) +
+        ' • Reward <span class="reward-tag">🪙 ' + fmt(m.reward) + '</span></div>' +
+        '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div></div>' +
+        action + '</div>';
+    }).join('');
+    $('missionsList').querySelectorAll('[data-mission]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mission = MISSIONS.filter(function (m) { return m.id === btn.getAttribute('data-mission'); })[0];
+        if (!mission || state.missions.claimed[mission.id]) return;
+        if ((state.missions.progress[mission.id] || 0) < mission.target) return;
+        state.missions.claimed[mission.id] = true;
+        claimRewardCoins(mission.reward, 'mission');
+        toast('🎯 Mission complete! +' + fmt(mission.reward) + ' coins');
+        renderMissions();
+      });
+    });
+
+    checkAchievements();
+    save();
+    $('achievementsList').innerHTML = ACHIEVEMENTS.map(function (a) {
+      var unlocked = !!(state.achievements && state.achievements.unlocked[a.id]);
+      var claimed = !!(state.achievements && state.achievements.claimed[a.id]);
+      var action = claimed
+        ? '<span class="claimed-tag">✓ Claimed</span>'
+        : unlocked
+          ? '<button type="button" class="claim-btn" data-achievement="' + a.id + '">Claim<br>🪙 ' + fmt(a.reward) + '</button>'
+          : '<span class="locked-tag">🔒 Locked</span>';
+      return '<div class="list-card"><div class="list-icon">' + a.icon + '</div>' +
+        '<div class="list-main"><div class="list-title">' + esc(a.title) + '</div>' +
+        '<div class="list-sub">' + esc(a.sub) +
+        ' • Reward <span class="reward-tag">🪙 ' + fmt(a.reward) + '</span></div></div>' +
+        action + '</div>';
+    }).join('');
+    $('achievementsList').querySelectorAll('[data-achievement]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var ach = ACHIEVEMENTS.filter(function (a) { return a.id === btn.getAttribute('data-achievement'); })[0];
+        if (!ach || !state.achievements.unlocked[ach.id] || state.achievements.claimed[ach.id]) return;
+        state.achievements.claimed[ach.id] = true;
+        claimRewardCoins(ach.reward, 'victory');
+        toast('🏅 ' + ach.title + '! +' + fmt(ach.reward) + ' coins');
+        renderMissions();
+      });
+    });
+  }
+
+  /* ---------------- leaderboard ---------------- */
+  function renderLeaderboard() {
+    renderCoins();
+    var tabs = document.querySelectorAll('.lb-tab');
+    tabs.forEach(function (tab) {
+      tab.classList.toggle('active', tab.getAttribute('data-tab') === lbTab);
+    });
+    var seq = ++lbRequestSeq;
+    $('leaderboardLoading').classList.remove('hidden');
+    $('podium').innerHTML = '';
+    $('leaderboardList').innerHTML = '';
+    $('ownRankLine').classList.add('hidden');
+    $('leaderboardNotice').classList.add('hidden');
+    var fetchLb = SB.firebase
+      ? SB.firebase.fetchLeaderboard(lbTab, state)
+      : Promise.resolve({ mode: 'local', entries: [], ownRank: null, message: 'Local Mode' });
+    fetchLb.then(function (result) {
+      if (seq !== lbRequestSeq || currentScreen !== 'screen-leaderboard') return;
+      $('leaderboardLoading').classList.add('hidden');
+      var entries = (result && result.entries) || [];
+      if (result && result.message) {
+        $('leaderboardNotice').textContent = 'ℹ️ ' + result.message;
+        $('leaderboardNotice').classList.remove('hidden');
+      }
+      if (!entries.length) {
+        $('leaderboardList').innerHTML =
+          '<div class="empty-note">👑 No scores yet for this period.<br>Play a game and put Sheru on the board!</div>';
+      } else {
+        var top = entries.slice(0, 3);
+        var order = [top[1], top[0], top[2]].filter(Boolean); // silver, gold, bronze
+        $('podium').innerHTML = order.map(function (e) {
+          var medal = e.rank === 1 ? '🥇' : e.rank === 2 ? '🥈' : '🥉';
+          return '<div class="podium-slot podium-' + e.rank + (e.isMe ? ' me' : '') + '">' +
+            '<span class="podium-avatar">' + esc(e.avatar || '🦁') + '</span>' +
+            '<div class="podium-name">' + esc(e.flag || '') + ' ' + esc(e.username) + (e.isMe ? ' (You)' : '') + '</div>' +
+            '<div class="podium-score">' + fmt(e.score) + '</div>' +
+            '<div class="podium-block">' + medal + '</div></div>';
+        }).join('');
+        $('leaderboardList').innerHTML = entries.map(function (e) {
+          return '<div class="list-card lb-row' + (e.isMe ? ' me' : '') + '">' +
+            '<div class="lb-rank">#' + e.rank + '</div>' +
+            '<div class="list-icon">' + esc(e.avatar || '🦁') + '</div>' +
+            '<div class="list-main"><div class="list-title">' + esc(e.flag || '') + ' ' +
+            esc(e.username) + (e.isMe ? ' (You)' : '') + '</div>' +
+            '<div class="list-sub">Lv ' + (e.level || 1) + ' • ' + esc(levelInfo(e.level || 1).name) + '</div></div>' +
+            '<div class="lb-score"><b>' + fmt(e.score) + '</b><span>points</span></div></div>';
+        }).join('');
+      }
+      if (result && result.ownRank) {
+        $('ownRankLine').textContent = result.mode === 'global'
+          ? '👑 Your global rank: #' + result.ownRank
+          : '👑 Your best score is saved on this device';
+        $('ownRankLine').classList.remove('hidden');
+      }
+      unlockGlobalChampionIfEarned(result && result.ownRank, result && result.mode);
+    }).catch(function () {
+      if (seq !== lbRequestSeq) return;
+      $('leaderboardLoading').classList.add('hidden');
+      $('leaderboardNotice').textContent = 'ℹ️ Could not load rankings — please try again.';
+      $('leaderboardNotice').classList.remove('hidden');
+    });
+  }
+
+  /* ---------------- daily rewards ---------------- */
+  function dailyInfo() {
+    var daily = state.daily || { lastClaimDate: null, streak: 0, dayIndex: 0 };
+    var today = todayKey(0), yesterday = todayKey(-1);
+    if (daily.lastClaimDate === today) {
+      return { claimable: false, todayIndex: daily.dayIndex || 0, claimedThrough: daily.dayIndex || 0, streak: daily.streak || 0 };
+    }
+    if (daily.lastClaimDate === yesterday) {
+      var next = ((daily.dayIndex || 0) + 1) % 7;
+      return { claimable: true, todayIndex: next, claimedThrough: daily.dayIndex || 0, streak: daily.streak || 0 };
+    }
+    return { claimable: true, todayIndex: 0, claimedThrough: -1, streak: 0 };
+  }
+  function renderDaily() {
+    renderCoins();
+    var info = dailyInfo();
+    var rewards = dailyRewards();
+    var icons = ['🪙', '💵', '💰', '🪙', '💎', '💸', '👑'];
+    $('dailyStreak').textContent = info.streak + (info.streak === 1 ? ' day streak' : ' day streak');
+    $('dailyGrid').innerHTML = rewards.map(function (reward, i) {
+      var cls = 'daily-card';
+      if (i <= info.claimedThrough && !(info.claimable && info.todayIndex === 0 && info.claimedThrough === 6)) cls += ' claimed';
+      if (i === info.todayIndex && info.claimable) cls += ' today';
+      if (i === info.todayIndex && !info.claimable) cls += ' claimed';
+      return '<div class="' + cls + '"><span class="day-label">DAY ' + (i + 1) + '</span>' +
+        '<span class="day-icon">' + icons[i] + '</span>' +
+        '<span class="day-reward">🪙 ' + fmt(reward) + '</span></div>';
+    }).join('');
+    var btn = $('btnClaimDaily');
+    btn.disabled = !info.claimable;
+    btn.textContent = info.claimable
+      ? '🎁 Claim Day ' + (info.todayIndex + 1) + ' — 🪙 ' + fmt(rewards[info.todayIndex])
+      : '✓ Claimed — come back tomorrow!';
+    $('dailyMessage').textContent = info.claimable
+      ? 'Claim today to keep your streak alive!'
+      : 'Your next reward unlocks tomorrow. Sheru believes in you! 🦁';
+  }
+  function claimDaily() {
+    var info = dailyInfo();
+    if (!info.claimable) { toast('🎁 Already claimed today — come back tomorrow!'); return; }
+    var reward = dailyRewards()[info.todayIndex];
+    var yesterday = todayKey(-1);
+    var wasConsecutive = state.daily && state.daily.lastClaimDate === yesterday;
+    state.daily = {
+      lastClaimDate: todayKey(0),
+      streak: wasConsecutive ? (state.daily.streak || 0) + 1 : 1,
+      dayIndex: info.todayIndex
+    };
+    claimRewardCoins(reward, 'mission'); // coins only, never lifetimeCoins
+    toast('🎁 Daily reward claimed: +' + fmt(reward) + ' coins! 🔥 ' + state.daily.streak + ' day streak');
+    renderDaily();
+  }
+
+  /* ---------------- profile ---------------- */
+  function validUsername(name) {
+    return /^[\p{L}\p{N} _.\-]{3,16}$/u.test(name);
+  }
+  function renderProfile() {
+    renderCoins();
+    var p = state.profile || {};
+    $('profileUsername').value = p.username || '';
+    pickedAvatar = p.avatar || '🦁';
+    var options = $('avatarPicker').querySelectorAll('.avatar-option');
+    options.forEach(function (opt) {
+      opt.classList.toggle('selected', opt.getAttribute('data-avatar') === pickedAvatar);
+    });
+    var select = $('countrySelect');
+    var found = false;
+    for (var i = 0; i < select.options.length; i++) {
+      if (select.options[i].value === p.country) { select.selectedIndex = i; found = true; }
+    }
+    if (!found) select.selectedIndex = 0;
+    var s = state.stats || {};
+    var stats = [
+      ['🎮', fmt(s.gamesPlayed), 'Games Played'],
+      ['🏆', fmt(state.bestScore), 'Best Score'],
+      ['🪙', fmt(state.coins), 'Coins'],
+      ['💰', fmt(state.lifetimeCoins), 'Lifetime Coins'],
+      ['👑', 'Lv ' + (state.level || 1), levelInfo(state.level || 1).name],
+      ['🎯', fmt(s.itemsCollected), 'Items Caught'],
+      ['💵', fmt(s.banknotes), 'Banknotes'],
+      ['🪙', fmt(s.goldCoins), 'Gold Coins'],
+      ['💎', fmt(s.diamonds), 'Diamonds'],
+      ['🧾', fmt(s.taxHits), 'Tax Man Hits'],
+      ['🛡️', fmt(s.noTaxGames), 'No-Tax Games'],
+      ['💸', fmt(s.totalEarned), 'Total Earned']
+    ];
+    $('statsGrid').innerHTML = stats.map(function (row) {
+      return '<div class="stat-card"><span class="stat-icon">' + row[0] + '</span>' +
+        '<span class="stat-value">' + esc(row[1]) + '</span>' +
+        '<div class="stat-label">' + esc(row[2]) + '</div></div>';
+    }).join('');
+  }
+  function saveProfile() {
+    var name = $('profileUsername').value.trim().replace(/\s+/g, ' ');
+    if (!validUsername(name)) {
+      toast('✏️ Username must be 3–16 letters, numbers, spaces, _ . or -');
+      $('profileUsername').focus();
+      return;
+    }
+    var select = $('countrySelect');
+    var option = select.options[select.selectedIndex];
+    state.profile.username = name;
+    state.profile.avatar = pickedAvatar || state.profile.avatar || '🦁';
+    state.profile.country = option.value;
+    state.profile.flag = option.getAttribute('data-flag') || '';
+    save();
+    sound('coin');
+    toast('👤 Profile saved! Looking royal, ' + name + ' 👑');
+    if (SB.firebase) SB.firebase.init(state); // refresh the global profile card
+    renderProfile();
+  }
+
+  /* ---------------- settings ---------------- */
+  function applySettings() {
+    var settings = state.settings || { music: true, sfx: true };
+    try {
+      if (SB.audio) {
+        SB.audio.setMusic(!!settings.music);
+        SB.audio.setSfx(!!settings.sfx);
+        if (settings.music && audioBooted) SB.audio.startMusic();
+        if (!settings.music) SB.audio.stopMusic();
+      }
+    } catch (e) { /* audio optional */ }
+  }
+  function renderSettings() {
+    renderCoins();
+    var settings = state.settings || { music: true, sfx: true };
+    $('toggleMusic').checked = !!settings.music;
+    $('toggleSfx').checked = !!settings.sfx;
+    updateBadge(SB.firebase ? SB.firebase.status() : 'local');
+  }
+  function resetProgress() {
+    var sure = window.confirm(
+      'Reset ALL progress?\n\nCoins, levels, outfits, missions and records on this device will be deleted. This cannot be undone.');
+    if (!sure) return;
+    try { if (SB.game && SB.game.isRunning()) SB.game.stop(); } catch (e) { /* ignore */ }
+    SB.storage.reset();
+    state = SB.storage.load();
+    ensureDailyMissions();
+    applySettings();
+    sound('click');
+    toast('🗑️ Progress reset. Sheru starts his journey again!');
+    showScreen('screen-menu');
+    maybeShowOnboarding();
+  }
+
+  /* ---------------- onboarding ---------------- */
+  function maybeShowOnboarding() {
+    if (state.onboarded) return;
+    var existing = state.profile && state.profile.username;
+    var suggestion = existing && existing !== 'Sheru' && existing !== 'Player'
+      ? existing
+      : 'SheruFan' + Math.floor(1000 + Math.random() * 9000);
+    $('usernameInput').value = suggestion;
+    showOverlay('overlay-username');
+  }
+  function finishOnboarding(name) {
+    state.profile.username = name;
+    state.onboarded = true;
+    save();
+    hideOverlay('overlay-username');
+    sound('coin');
+    toast('🦁 Welcome, ' + name + '! Catch money and become the King! 👑');
+    renderMenu();
+    if (SB.firebase) SB.firebase.init(state);
+  }
+
+  /* ---------------- input wiring ---------------- */
+  function bootAudioOnce() {
+    if (audioBooted) return;
+    audioBooted = true;
+    try {
+      if (SB.audio) {
+        SB.audio.initOnGesture();
+        applySettings();
+        if (!state.settings || state.settings.music) SB.audio.startMusic();
+      }
+    } catch (e) { /* audio optional */ }
+  }
+  function wireHoldButton(el, dir) {
+    var press = function (e) {
+      e.preventDefault();
+      el.classList.add('held');
+      try { SB.game.setMove(dir); } catch (err) { /* not running */ }
+    };
+    var release = function (e) {
+      if (e) e.preventDefault();
+      el.classList.remove('held');
+      try { SB.game.setMove(0); } catch (err) { /* not running */ }
+    };
+    el.addEventListener('pointerdown', press);
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointerleave', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  function wire() {
+    document.addEventListener('pointerdown', bootAudioOnce, { once: false });
+    document.addEventListener('keydown', bootAudioOnce);
+
+    // Menu
+    $('btnPlay').addEventListener('click', function () { sound('click'); showOverlay('overlay-modes'); });
+    $('btnUpgrade').addEventListener('click', function () { sound('click'); showScreen('screen-upgrade'); });
+    $('btnMissions').addEventListener('click', function () { sound('click'); showScreen('screen-missions'); });
+    $('btnLeaderboard').addEventListener('click', function () { sound('click'); showScreen('screen-leaderboard'); });
+    $('btnDaily').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
+    $('btnProfile').addEventListener('click', function () { sound('click'); showScreen('screen-profile'); });
+    $('btnSettings').addEventListener('click', function () { sound('click'); showScreen('screen-settings'); });
+
+    // Back buttons
+    document.querySelectorAll('[data-back]').forEach(function (btn) {
+      btn.addEventListener('click', function () { sound('click'); showScreen(btn.getAttribute('data-back')); });
+    });
+
+    // Mode select
+    $('btnCloseModes').addEventListener('click', function () { sound('click'); hideOverlay('overlay-modes'); });
+    document.querySelectorAll('.mode-card').forEach(function (card) {
+      card.addEventListener('click', function () {
+        sound('click');
+        startGame(card.getAttribute('data-mode-kind'));
+      });
+    });
+
+    // Game controls
+    $('btnPause').addEventListener('click', function () { sound('click'); pauseGame(); });
+    wireHoldButton($('btnLeft'), -1);
+    wireHoldButton($('btnRight'), 1);
+    var canvas = $('gameCanvas');
+    var dragging = false;
+    canvas.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* optional */ }
+      try { SB.game.dragTo(e.clientX); } catch (err) { /* not running */ }
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      try { SB.game.dragTo(e.clientX); } catch (err) { /* not running */ }
+      e.preventDefault();
+    });
+    ['pointerup', 'pointercancel'].forEach(function (type) {
+      canvas.addEventListener(type, function () { dragging = false; });
+    });
+    canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+
+    var heldKeys = {};
+    document.addEventListener('keydown', function (e) {
+      var key = e.key.toLowerCase();
+      if (currentScreen === 'screen-game' && !anyOverlayOpen()) {
+        if (key === 'arrowleft' || key === 'a') { heldKeys.left = true; SB.game.setMove(-1); e.preventDefault(); }
+        if (key === 'arrowright' || key === 'd') { heldKeys.right = true; SB.game.setMove(1); e.preventDefault(); }
+      }
+      if ((key === 'escape' || key === 'p') && currentScreen === 'screen-game') {
+        if (!$('overlay-pause').classList.contains('hidden')) resumeGame();
+        else if (!anyOverlayOpen()) pauseGame();
+      }
+    });
+    document.addEventListener('keyup', function (e) {
+      var key = e.key.toLowerCase();
+      if (key === 'arrowleft' || key === 'a') heldKeys.left = false;
+      if (key === 'arrowright' || key === 'd') heldKeys.right = false;
+      if (currentScreen === 'screen-game') {
+        try { SB.game.setMove(heldKeys.left ? -1 : heldKeys.right ? 1 : 0); } catch (err) { /* ignore */ }
+      }
+    });
+
+    // Pause overlay
+    $('btnResume').addEventListener('click', function () { sound('click'); resumeGame(); });
+    $('btnRestart').addEventListener('click', function () { sound('click'); startGame(currentModeKind); });
+    $('btnPauseHome').addEventListener('click', function () { sound('click'); goHome(); });
+
+    // Level-up overlay
+    $('btnLevelupContinue').addEventListener('click', function () {
+      sound('click');
+      hideOverlay('overlay-levelup');
+      var resume = resumeAfterLevelUp;
+      resumeAfterLevelUp = null;
+      if (resume) resume();
+    });
+
+    // Game-over overlay
+    $('btnPlayAgain').addEventListener('click', function () { sound('click'); startGame(currentModeKind); });
+    $('btnGoHome').addEventListener('click', function () { sound('click'); goHome(); });
+    $('btnGoLeaderboard').addEventListener('click', function () {
+      sound('click'); hideOverlay('overlay-gameover'); showScreen('screen-leaderboard');
+    });
+    $('btnGoUpgrade').addEventListener('click', function () {
+      sound('click'); hideOverlay('overlay-gameover'); showScreen('screen-upgrade');
+    });
+
+    // Leaderboard tabs
+    document.querySelectorAll('.lb-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        sound('click');
+        lbTab = tab.getAttribute('data-tab');
+        renderLeaderboard();
+      });
+    });
+
+    // Daily
+    $('btnClaimDaily').addEventListener('click', claimDaily);
+
+    // Profile
+    $('avatarPicker').querySelectorAll('.avatar-option').forEach(function (opt) {
+      opt.addEventListener('click', function () {
+        sound('click');
+        pickedAvatar = opt.getAttribute('data-avatar');
+        $('avatarPicker').querySelectorAll('.avatar-option').forEach(function (o) {
+          o.classList.toggle('selected', o === opt);
+        });
+      });
+    });
+    $('btnSaveProfile').addEventListener('click', saveProfile);
+
+    // Settings
+    $('toggleMusic').addEventListener('change', function (e) {
+      state.settings.music = e.target.checked;
+      save(); applySettings(); sound('click');
+      toast(e.target.checked ? '🎵 Music on' : '🔇 Music off');
+    });
+    $('toggleSfx').addEventListener('change', function (e) {
+      state.settings.sfx = e.target.checked;
+      save(); applySettings(); sound('click');
+      toast(e.target.checked ? '🔊 Sound effects on' : '🔇 Sound effects off');
+    });
+    $('btnReset').addEventListener('click', resetProgress);
+
+    // Onboarding
+    $('btnStartUsername').addEventListener('click', function () {
+      var name = $('usernameInput').value.trim().replace(/\s+/g, ' ');
+      if (!validUsername(name)) {
+        toast('✏️ Username must be 3–16 letters, numbers, spaces, _ . or -');
+        $('usernameInput').focus();
+        return;
+      }
+      finishOnboarding(name);
+    });
+    $('btnSkipUsername').addEventListener('click', function () {
+      var name = $('usernameInput').value.trim();
+      finishOnboarding(validUsername(name) ? name : 'SheruFan' + Math.floor(1000 + Math.random() * 9000));
+    });
+    $('usernameInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') $('btnStartUsername').click();
+    });
+
+    // Keep canvases crisp on rotate/resize (engine owns the game canvas size).
+    window.addEventListener('resize', function () {
+      if (currentScreen === 'screen-upgrade') renderUpgrade();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && currentScreen === 'screen-game' &&
+          SB.game && SB.game.isRunning && SB.game.isRunning() && !anyOverlayOpen()) {
+        pauseGame();
+      }
+    });
+  }
+
+  /* ---------------- init ---------------- */
+  function init(initialState) {
+    state = initialState;
+    if (!state.profile) state.profile = { username: 'SheruFan', avatar: '🦁', country: 'BD', flag: '🇧🇩' };
+    if (!state.settings) state.settings = { music: true, sfx: true };
+    if (!state.stats) state.stats = {};
+    if (!state.achievements) state.achievements = { unlocked: {}, claimed: {} };
+    if (!state.daily) state.daily = { lastClaimDate: null, streak: 0, dayIndex: 0 };
+    ensureDailyMissions();
+    checkAchievements();
+    save();
+    wire();
+    if (SB.firebase && SB.firebase.onStatusChange) {
+      SB.firebase.onStatusChange(function (status) {
+        updateBadge(status);
+        if (currentScreen === 'screen-leaderboard') renderLeaderboard();
+      });
+    }
+    showScreen('screen-menu');
+    maybeShowOnboarding();
+  }
+
+  SB.ui = { init: init, toast: toast, showScreen: showScreen };
+})();

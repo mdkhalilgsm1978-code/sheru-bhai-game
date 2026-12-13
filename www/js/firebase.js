@@ -1,0 +1,364 @@
+/* ============================================================================
+   SHERU BHAI — SB.firebase
+   Local mode by default (no config => no network, no fake players, ever).
+   With a config: anonymous Firebase Auth + Firestore leaderboards +
+   submitScore Cloud Function (server-verified scores). Every failure
+   degrades gracefully to local mode; nothing here throws into the UI.
+   ============================================================================ */
+(function () {
+  'use strict';
+  var SB = (window.SB = window.SB || {});
+
+  var SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  var LOCAL_MESSAGE = 'Local Mode — connect Firebase for the world leaderboard';
+
+  var status = 'local';           // 'local' | 'connecting' | 'global' | 'offline'
+  var listeners = [];
+  var stateRef = null;
+  var app = null, auth = null, db = null, functions = null, mods = null;
+  var uid = null;
+  var initPromise = null;
+  var syncing = false;
+
+  function config() {
+    var c = window.SHERU_FIREBASE_CONFIG;
+    if (c && typeof c === 'object' && c.apiKey && c.projectId && c.appId) return c;
+    return null;
+  }
+  function setStatus(next) {
+    if (status === next) return;
+    status = next;
+    listeners.slice().forEach(function (cb) {
+      try { cb(status); } catch (e) { /* listener errors never break the game */ }
+    });
+  }
+  function save() {
+    try { if (stateRef && SB.storage) SB.storage.save(stateRef); } catch (e) { /* ignore */ }
+  }
+  function profileOf(state) {
+    var p = (state && state.profile) || {};
+    return {
+      username: String(p.username || 'SheruFan').slice(0, 16),
+      avatar: String(p.avatar || '🦁').slice(0, 8),
+      country: String(p.country || 'BD').slice(0, 2),
+      flag: String(p.flag || '🇧🇩').slice(0, 8),
+      selectedOutfit: Math.min(10, Math.max(1, Number(state && state.selectedOutfit) || 1))
+    };
+  }
+
+  /* Period document ids — must match functions/index.js exactly. */
+  function periodId(tab) {
+    var now = new Date();
+    if (tab === 'daily') return 'daily-' + now.toISOString().slice(0, 10); // UTC date
+    if (tab === 'weekly') {
+      var d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      var day = d.getUTCDay() || 7;
+      d.setUTCDate(d.getUTCDate() + 4 - day); // Thursday of this ISO week
+      var yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+      var week = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+      return 'weekly-' + d.getUTCFullYear() + '-W' + (week < 10 ? '0' : '') + week;
+    }
+    return 'allTime'; // 'global' and 'allTime' tabs share the all-time board
+  }
+
+  function localLeaderboard(tab, state) {
+    var records = (state && state.records) || {};
+    var score = 0;
+    if (tab === 'daily') score = Number(records.daily && records.daily.score) || 0;
+    else if (tab === 'weekly') score = Number(records.weekly && records.weekly.score) || 0;
+    else {
+      var at = records.allTime;
+      score = Number(at && typeof at === 'object' ? at.score : at) || 0;
+      if (!score) score = Number(state && state.bestScore) || 0;
+    }
+    var entries = [];
+    if (score > 0) {
+      var p = profileOf(state);
+      entries.push({
+        rank: 1, username: p.username, avatar: p.avatar, flag: p.flag,
+        score: score, level: Number(state && state.level) || 1, isMe: true
+      });
+    }
+    return {
+      mode: 'local', entries: entries, ownRank: entries.length ? 1 : null,
+      message: LOCAL_MESSAGE
+    };
+  }
+
+  function upsertProfile(state) {
+    if (!db || !uid || !mods) return Promise.resolve();
+    var p = profileOf(state);
+    // Whitelisted display fields ONLY (see firestore.rules). Authoritative
+    // fields (verifiedScore / highestScore / totalCoins / currentLevel) are
+    // written exclusively by the submitScore Cloud Function.
+    return mods.firestore.setDoc(
+      mods.firestore.doc(db, 'users', uid),
+      {
+        username: p.username, avatar: p.avatar, country: p.country,
+        flag: p.flag, selectedOutfit: p.selectedOutfit,
+        updatedAt: mods.firestore.serverTimestamp()
+      },
+      { merge: true }
+    ).catch(function () { /* profile sync is best-effort */ });
+  }
+
+  function init(state) {
+    stateRef = state || stateRef;
+    var cfg = config();
+    if (!cfg) { setStatus('local'); return Promise.resolve(status); }
+    if (status === 'global' && uid) {
+      return upsertProfile(stateRef).then(function () { return status; });
+    }
+    if (initPromise) return initPromise;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setStatus('offline');
+      return Promise.resolve(status);
+    }
+    setStatus('connecting');
+    initPromise = Promise.all([
+      import(SDK + 'firebase-app.js'),
+      import(SDK + 'firebase-auth.js'),
+      import(SDK + 'firebase-firestore.js'),
+      import(SDK + 'firebase-functions.js')
+    ]).then(function (loaded) {
+      mods = { app: loaded[0], auth: loaded[1], firestore: loaded[2], functions: loaded[3] };
+      app = mods.app.initializeApp(cfg);
+      auth = mods.auth.getAuth(app);
+      db = mods.firestore.getFirestore(app);
+      functions = mods.functions.getFunctions(app);
+      // Persist the anonymous session on this device (default behaviour,
+      // requested explicitly so the same player keeps the same uid).
+      return mods.auth.setPersistence(auth, mods.auth.browserLocalPersistence)
+        .catch(function () { return null; });
+    }).then(function () {
+      if (auth.currentUser) return auth.currentUser;
+      return mods.auth.signInAnonymously(auth).then(function (cred) { return cred.user; });
+    }).then(function (user) {
+      uid = user && user.uid;
+      setStatus('global');
+      return upsertProfile(stateRef);
+    }).then(function () {
+      initPromise = null;
+      return syncPending(stateRef).then(function () { return status; });
+    }).catch(function (err) {
+      initPromise = null;
+      console.warn('[SheruBhai] Firebase unavailable, staying local:', err && err.message);
+      setStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'local');
+      return status;
+    });
+    return initPromise;
+  }
+
+  function queuePending(state, result) {
+    if (!state) return;
+    if (!Array.isArray(state.pendingSessions)) state.pendingSessions = [];
+    var exists = state.pendingSessions.some(function (s) { return s && s.sessionId === result.sessionId; });
+    if (!exists) state.pendingSessions.push(result);
+    save();
+  }
+
+  function callSubmit(state, result) {
+    var callable = mods.functions.httpsCallable(functions, 'submitScore');
+    var payload = {
+      sessionId: result.sessionId, mode: result.mode, score: result.score,
+      coinsCollected: result.coinsCollected, taxPenalty: result.taxPenalty,
+      itemsCollected: result.itemsCollected, banknotes: result.banknotes,
+      goldCoins: result.goldCoins, diamonds: result.diamonds,
+      taxHits: result.taxHits, durationSec: result.durationSec,
+      startedAt: result.startedAt, endedAt: result.endedAt,
+      lifetimeCoins: Number(state && state.lifetimeCoins) || 0,
+      level: Number(state && state.level) || 1,
+      profile: profileOf(state)
+    };
+    return callable(payload).then(function (res) { return res && res.data; });
+  }
+
+  /* Spark-plan fallback: Cloud Functions need the Blaze plan, so when the
+     submitScore function is not deployed the game writes its OWN leaderboard
+     entry directly. firestore.rules constrain this tightly: own uid only,
+     whitelisted fields, score capped, and scores can only move up. When the
+     function is deployed later it takes over automatically (tried first). */
+  function directSubmit(state, result) {
+    var p = profileOf(state);
+    var score = Math.max(0, Math.floor(Number(result.score) || 0));
+    var entry = {
+      uid: uid,
+      username: p.username, avatar: p.avatar, country: p.country, flag: p.flag,
+      verifiedScore: score,
+      level: Math.min(10, Math.max(1, Number(state && state.level) || 1)),
+      totalCoins: Math.max(0, Math.floor(Number(state && state.lifetimeCoins) || 0)),
+      updatedAt: mods.firestore.serverTimestamp()
+    };
+    var periods = [periodId('allTime'), periodId('daily'), periodId('weekly')];
+    var chain = Promise.resolve();
+    periods.forEach(function (period) {
+      chain = chain.then(function () {
+        var ref = mods.firestore.doc(db, 'leaderboards', period, 'entries', uid);
+        return mods.firestore.runTransaction(db, function (tx) {
+          return tx.get(ref).then(function (snap) {
+            var existing = snap.exists() ? (Number(snap.data().verifiedScore) || 0) : -1;
+            if (score >= existing) tx.set(ref, entry);
+          });
+        });
+      });
+    });
+    return chain.then(function () { return { ok: true, via: 'direct' }; });
+  }
+
+  function submitWithFallback(state, result) {
+    return callSubmit(state, result).catch(function (err) {
+      var code = String((err && err.code) || '');
+      if (code.indexOf('invalid-argument') >= 0) throw err; // permanent reject
+      return directSubmit(state, result);
+    });
+  }
+
+  function submitSession(state, result) {
+    stateRef = state || stateRef;
+    if (!result || !result.sessionId) return Promise.resolve({ ok: false, mode: status });
+    if (Number(result.durationSec) < 5) {
+      // Too short to be a verified session (server minimum is 5s): keep it
+      // local-only instead of queueing a session that can never succeed.
+      return Promise.resolve({ ok: false, mode: status, skipped: true });
+    }
+    if (!config()) return Promise.resolve({ ok: false, mode: 'local' });
+    if (status !== 'global' || !functions || !uid) {
+      queuePending(state, result);
+      if (typeof navigator !== 'undefined' && navigator.onLine) init(state);
+      return Promise.resolve({ ok: false, mode: status, queued: true });
+    }
+    return submitWithFallback(state, result).then(function (data) {
+      if (state && Array.isArray(state.pendingSessions)) {
+        state.pendingSessions = state.pendingSessions.filter(function (s) {
+          return !s || s.sessionId !== result.sessionId;
+        });
+        save();
+      }
+      return { ok: true, mode: 'global', data: data || null };
+    }).catch(function (err) {
+      var code = String((err && err.code) || '');
+      if (code.indexOf('invalid-argument') >= 0) {
+        console.warn('[SheruBhai] submitScore rejected this session permanently:', err && err.message);
+        return { ok: false, mode: status, rejected: true };
+      }
+      console.warn('[SheruBhai] submitScore failed, queued for retry:', err && err.message);
+      queuePending(state, result);
+      return { ok: false, mode: status, queued: true };
+    });
+  }
+
+  function syncPending(state) {
+    stateRef = state || stateRef;
+    if (syncing || status !== 'global' || !functions || !uid) return Promise.resolve(0);
+    var queue = (stateRef && Array.isArray(stateRef.pendingSessions))
+      ? stateRef.pendingSessions.slice() : [];
+    if (!queue.length) return Promise.resolve(0);
+    syncing = true;
+    var sent = 0;
+    var chain = Promise.resolve();
+    queue.forEach(function (result) {
+      chain = chain.then(function () {
+        return submitWithFallback(stateRef, result).then(function () {
+          sent += 1;
+          stateRef.pendingSessions = stateRef.pendingSessions.filter(function (s) {
+            return !s || s.sessionId !== result.sessionId;
+          });
+          save();
+        }).catch(function (err) {
+          var code = String((err && err.code) || '');
+          if (code.indexOf('invalid-argument') >= 0 || Number(result.durationSec) < 5) {
+            // Permanently unverifiable: drop it so it cannot block the queue.
+            stateRef.pendingSessions = stateRef.pendingSessions.filter(function (s) {
+              return !s || s.sessionId !== result.sessionId;
+            });
+            save();
+          }
+          /* otherwise keep it queued for the next reconnect */
+        });
+      });
+    });
+    return chain.then(function () { syncing = false; return sent; })
+      .catch(function () { syncing = false; return sent; });
+  }
+
+  function fetchLeaderboard(tab, state) {
+    stateRef = state || stateRef;
+    var safeTab = ['global', 'daily', 'weekly', 'allTime'].indexOf(tab) >= 0 ? tab : 'global';
+    if (!config() || status !== 'global' || !db || !mods) {
+      return Promise.resolve(localLeaderboard(safeTab, state));
+    }
+    var period = periodId(safeTab);
+    var entriesRef = mods.firestore.collection(db, 'leaderboards', period, 'entries');
+    var q = mods.firestore.query(
+      entriesRef,
+      mods.firestore.orderBy('verifiedScore', 'desc'),
+      mods.firestore.limit(50)
+    );
+    return mods.firestore.getDocs(q).then(function (snap) {
+      var entries = [];
+      snap.forEach(function (docSnap) {
+        var d = docSnap.data() || {};
+        entries.push({
+          rank: entries.length + 1,
+          username: String(d.username || 'SheruFan'),
+          avatar: String(d.avatar || '🦁'),
+          flag: String(d.flag || ''),
+          score: Number(d.verifiedScore) || 0,
+          level: Number(d.level) || 1,
+          isMe: docSnap.id === uid
+        });
+      });
+      var mine = null;
+      entries.forEach(function (e) { if (e.isMe) mine = e; });
+      if (mine) {
+        return { mode: 'global', entries: entries, ownRank: mine.rank, message: '' };
+      }
+      // Not in the top 50: count how many verified scores beat mine.
+      return mods.firestore.getDoc(mods.firestore.doc(db, 'leaderboards', period, 'entries', uid))
+        .then(function (myDoc) {
+          if (!myDoc.exists()) {
+            return { mode: 'global', entries: entries, ownRank: null, message: '' };
+          }
+          var myScore = Number(myDoc.data().verifiedScore) || 0;
+          var countQ = mods.firestore.query(
+            entriesRef, mods.firestore.where('verifiedScore', '>', myScore)
+          );
+          return mods.firestore.getCountFromServer(countQ).then(function (countSnap) {
+            return {
+              mode: 'global', entries: entries,
+              ownRank: countSnap.data().count + 1, message: ''
+            };
+          });
+        })
+        .catch(function () {
+          return { mode: 'global', entries: entries, ownRank: null, message: '' };
+        });
+    }).catch(function (err) {
+      console.warn('[SheruBhai] Leaderboard fetch failed, showing local record:', err && err.message);
+      var local = localLeaderboard(safeTab, state);
+      local.message = 'Could not reach the global leaderboard — showing your local record.';
+      return local;
+    });
+  }
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', function () {
+      if (!config()) { setStatus('local'); return; }
+      init(stateRef).then(function () { return syncPending(stateRef); });
+    });
+    window.addEventListener('offline', function () {
+      setStatus(config() ? 'offline' : 'local');
+    });
+  }
+
+  SB.firebase = {
+    init: init,
+    status: function () { return status; },
+    submitSession: submitSession,
+    fetchLeaderboard: fetchLeaderboard,
+    syncPending: syncPending,
+    onStatusChange: function (cb) {
+      if (typeof cb === 'function') listeners.push(cb);
+    }
+  };
+})();

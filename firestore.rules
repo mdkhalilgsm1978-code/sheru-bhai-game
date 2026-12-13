@@ -1,0 +1,140 @@
+rules_version = '2';
+
+// SHERU BHAI Firestore security rules.
+//
+// Trust model:
+//  - Clients sign in anonymously (Authentication > Anonymous).
+//  - A client may write ONLY its own display-profile fields on users/{uid}.
+//  - Authoritative fields (verifiedScore, highestScore, totalCoins,
+//    currentLevel, lifetimeCoins, daily) are written ONLY by the
+//    submitScore / claimDailyReward Cloud Functions (Admin SDK bypasses
+//    these rules). A client can never set them, so scores cannot be forged
+//    by editing Firestore directly.
+//  - Leaderboard entries are world-readable to signed-in players and are
+//    written ONLY by the Cloud Function.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Display-profile fields a client is allowed to write. Nothing else.
+    function profileKeys() {
+      return ['username', 'avatar', 'country', 'flag', 'selectedOutfit', 'updatedAt'];
+    }
+
+    function validProfile(data) {
+      return data.username is string
+        && data.username.size() >= 3
+        && data.username.size() <= 16
+        && data.avatar is string
+        && data.avatar.size() <= 8
+        && data.country is string
+        && data.country.size() <= 2
+        && data.flag is string
+        && data.flag.size() <= 8
+        && data.selectedOutfit is int
+        && data.selectedOutfit >= 1
+        && data.selectedOutfit <= 10
+        && data.updatedAt is timestamp;
+    }
+
+    // ---- Player profile + authoritative record ----
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      // Create: only whitelisted profile fields, nothing authoritative.
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(profileKeys())
+        && validProfile(request.resource.data);
+
+      // Update: only whitelisted fields may change. Using diff() means a
+      // profile refresh still works after the Cloud Function has added
+      // authoritative fields to the same document — the client just cannot
+      // touch those fields.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(profileKeys())
+        && validProfile(request.resource.data);
+
+      allow delete: if false;
+
+      // ---- Optional client-kept session log (owner-only, append-only) ----
+      match /gameSessions/{sessionId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly([
+               'sessionId', 'mode', 'score', 'coinsCollected', 'taxPenalty',
+               'itemsCollected', 'banknotes', 'goldCoins', 'diamonds',
+               'taxHits', 'durationSec', 'startedAt', 'endedAt'
+             ])
+          && request.resource.data.sessionId == sessionId
+          && request.resource.data.mode is string
+          && request.resource.data.score is int
+          && request.resource.data.score >= 0
+          && request.resource.data.coinsCollected is int
+          && request.resource.data.coinsCollected >= 0
+          && request.resource.data.durationSec is number
+          && request.resource.data.durationSec >= 5
+          && request.resource.data.durationSec <= 3600;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---- Leaderboards ----
+    // period is one of: allTime | daily-YYYY-MM-DD | weekly-YYYY-Www
+    // Primary path: submitScore Cloud Function (Admin SDK, fully verified).
+    // Spark-plan fallback: a signed-in player may write ONLY their own entry,
+    // with whitelisted fields, a capped score, and scores that only move up.
+    function validEntry(data, uid) {
+      return data.keys().hasOnly([
+               'uid', 'username', 'avatar', 'country', 'flag',
+               'verifiedScore', 'level', 'totalCoins', 'updatedAt'
+             ])
+        && data.uid == uid
+        && data.username is string
+        && data.username.size() >= 3
+        && data.username.size() <= 16
+        && data.avatar is string
+        && data.avatar.size() <= 8
+        && data.country is string
+        && data.country.size() <= 2
+        && data.flag is string
+        && data.flag.size() <= 8
+        && data.verifiedScore is int
+        && data.verifiedScore >= 0
+        && data.verifiedScore <= 100000
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 10
+        && data.totalCoins is int
+        && data.totalCoins >= 0
+        && data.totalCoins <= 10000000
+        && data.updatedAt is timestamp;
+    }
+
+    match /leaderboards/{period}/entries/{uid} {
+      allow read: if signedIn();
+      allow create: if isOwner(uid) && validEntry(request.resource.data, uid);
+      allow update: if isOwner(uid)
+        && validEntry(request.resource.data, uid)
+        && request.resource.data.verifiedScore >= resource.data.verifiedScore;
+      allow delete: if false;
+    }
+
+    // ---- Dedupe ledger for submitScore (Admin SDK only) ----
+    match /processedSessions/{docId} {
+      allow read, write: if false;
+    }
+
+    // ---- Everything else is denied ----
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

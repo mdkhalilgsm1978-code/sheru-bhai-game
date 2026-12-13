@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#261747">
+<link rel="icon" type="image/png" href="assets/icon-512.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SHERU BHAI: From Beggar to Billionaire</title>
+<meta name="description" content="Catch Money. Collect Gold. Upgrade Your Life. Become the King!">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ======================= MENU ======================= -->
+  <section id="screen-menu" class="screen active">
+    <div class="menu-hero">
+      <canvas id="menuCanvas" aria-label="Sheru hero"></canvas>
+      <div class="menu-title-wrap">
+        <h1 class="game-logo">SHERU <span>BHAI</span></h1>
+        <p class="game-subtitle">FROM BEGGAR TO BILLIONAIRE</p>
+        <p class="game-tagline">Catch Money. Collect Gold. Upgrade Your Life. Become the King!</p>
+      </div>
+      <div id="onlineBadge" class="online-badge local">● Local Mode</div>
+    </div>
+
+    <div class="player-bar card">
+      <div id="playerAvatar" class="player-avatar">🦁</div>
+      <div class="player-info">
+        <div class="player-name-row">
+          <span id="playerName">SheruFan</span>
+          <span id="playerLevel" class="level-pill">Lv 1</span>
+        </div>
+        <div class="player-sub">
+          <span id="playerRank">Poor Sheru</span>
+          <span class="dot-sep">•</span>
+          <span>🏆 Best <b id="playerBest">0</b></span>
+        </div>
+      </div>
+      <div class="coin-pill">🪙 <b id="playerCoins">0</b></div>
+    </div>
+
+    <button id="btnPlay" class="btn btn-play" type="button"><span class="play-shine"></span>▶ PLAY</button>
+
+    <nav class="menu-grid" aria-label="Main menu">
+      <button id="btnUpgrade" class="btn btn-menu btn-purple" type="button"><span class="menu-icon">👔</span>Upgrade</button>
+      <button id="btnMissions" class="btn btn-menu btn-blue" type="button"><span class="menu-icon">🎯</span>Missions<span id="dotMissions" class="notify-dot hidden"></span></button>
+      <button id="btnLeaderboard" class="btn btn-menu btn-gold" type="button"><span class="menu-icon">🏆</span>Leaderboard</button>
+      <button id="btnDaily" class="btn btn-menu btn-green" type="button"><span class="menu-icon">🎁</span>Daily<span id="dotDaily" class="notify-dot hidden"></span></button>
+      <button id="btnProfile" class="btn btn-menu btn-pink" type="button"><span class="menu-icon">👤</span>Profile</button>
+      <button id="btnSettings" class="btn btn-menu btn-slate" type="button"><span class="menu-icon">⚙️</span>Settings</button>
+    </nav>
+    <p class="menu-foot">Drag or use ◀ ▶ to move Sheru • Catch cash, gold &amp; diamonds • Dodge the Tax Man! 🧾</p>
+  </section>
+
+  <!-- ======================= GAME ======================= -->
+  <section id="screen-game" class="screen screen-game">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="hud" aria-live="off">
+      <div class="hud-row">
+        <div class="hud-chip hud-score-chip">
+          <span class="hud-label">SCORE</span>
+          <span id="hudScore" class="hud-value">0</span>
+        </div>
+        <div class="hud-chip">
+          <span class="hud-label">COINS</span>
+          <span class="hud-value">🪙 <span id="hudCoins">0</span></span>
+        </div>
+        <div class="hud-chip">
+          <span id="hudHearts" class="hud-hearts">❤️❤️❤️</span>
+          <span id="hudTime" class="hud-time">⏱ --</span>
+        </div>
+        <button id="btnPause" class="btn btn-pause" type="button" aria-label="Pause">⏸</button>
+      </div>
+      <div class="hud-level-row">
+        <span id="hudLevel" class="hud-level">Lv 1 • Poor Sheru</span>
+        <div class="progress-track hud-progress"><div id="hudProgressFill" class="progress-fill"></div></div>
+        <span id="hudNext" class="hud-next">Next: 500</span>
+      </div>
+      <div id="powerupChips" class="powerup-chips"></div>
+    </div>
+
+    <div id="powerupBanner" class="powerup-banner hidden"></div>
+
+    <div class="move-controls">
+      <button id="btnLeft" class="btn btn-move" type="button" aria-label="Move left">◀</button>
+      <button id="btnRight" class="btn btn-move" type="button" aria-label="Move right">▶</button>
+    </div>
+  </section>
+
+  <!-- ======================= UPGRADE ======================= -->
+  <section id="screen-upgrade" class="screen">
+    <header class="screen-header">
+      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back">◀</button>
+      <h2>👔 Upgrade Sheru</h2>
+      <div class="coin-pill small">🪙 <b class="coins-mirror">0</b></div>
+    </header>
+    <div class="card upgrade-preview-card">
+      <canvas id="upgradeCanvas"></canvas>
+      <div id="upgradeCurrent" class="upgrade-current">Lv 1 • Poor Sheru</div>
+      <div id="upgradeNext" class="upgrade-next">Next outfit unlocks at 500 lifetime coins</div>
+      <div class="progress-track"><div id="upgradeProgressFill" class="progress-fill"></div></div>
+      <div id="upgradeProgressText" class="progress-text">0 / 500</div>
+    </div>
+    <h3 class="section-title">Outfits — tap an unlocked outfit to wear it</h3>
+    <div id="outfitGrid" class="outfit-grid"></div>
+  </section>
+
+  <!-- ======================= MISSIONS ======================= -->
+  <section id="screen-missions" class="screen">
+    <header class="screen-header">
+      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back">◀</button>
+      <h2>🎯 Missions</h2>
+      <div class="coin-pill small">🪙 <b class="coins-mirror">0</b></div>
+    </header>
+    <h3 class="section-title">Daily Missions <span id="missionsDate" class="section-sub"></span></h3>
+    <div id="missionsList" class="list-stack"></div>
+    <h3 class="section-title">🏅 Achievements</h3>
+    <div id="achievementsList" class="list-stack"></div>
+  </section>
+
+  <!-- ======================= LEADERBOARD ======================= -->
+  <section id="screen-leaderboard" class="screen">
+    <header class="screen-header">
+      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back">◀</button>
+      <h2>🏆 Leaderboard</h2>
+      <div class="coin-pill small">🪙 <b class="coins-mirror">0</b></div>
+    </header>
+    <div class="lb-tabs" role="tablist">
+      <button class="lb-tab active" type="button" data-tab="global">🌍 Global</button>
+      <button class="lb-tab" type="button" data-tab="daily">📅 Daily</button>
+      <button class="lb-tab" type="button" data-tab="weekly">🗓️ Weekly</button>
+      <button class="lb-tab" type="button" data-tab="allTime">👑 All-Time</button>
+    </div>
+    <div id="leaderboardNotice" class="notice hidden"></div>
+    <div id="leaderboardLoading" class="loading hidden">Loading rankings…</div>
+    <div id="podium" class="podium"></div>
+    <div id="leaderboardList" class="list-stack"></div>
+    <div id="ownRankLine" class="own-rank hidden"></div>
+  </section>
+
+  <!-- ======================= DAILY ======================= -->
+  <section id="screen-daily" class="screen">
+    <header class="screen-header">
+      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back">◀</button>
+      <h2>🎁 Daily Rewards</h2>
+      <div class="coin-pill small">🪙 <b class="coins-mirror">0</b></div>
+    </header>
+    <div class="card daily-head">
+      <div class="daily-flame">🔥</div>
+      <div>
+        <div id="dailyStreak" class="daily-streak">0 day streak</div>
+        <div class="daily-sub">Come back every day — Day 7 pays the biggest bag!</div>
+      </div>
+    </div>
+    <div id="dailyGrid" class="daily-grid"></div>
+    <button id="btnClaimDaily" class="btn btn-big btn-green" type="button">Claim Reward</button>
+    <p id="dailyMessage" class="center-note"></p>
+  </section>
+
+  <!-- ======================= PROFILE ======================= -->
+  <section id="screen-profile" class="screen">
+    <header class="screen-header">
+      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back">◀</button>
+      <h2>👤 Profile</h2>
+      <div class="coin-pill small">🪙 <b class="coins-mirror">0</b></div>
+    </header>
+    <div class="card">
+      <label class="field-label" for="profileUsername">Username (3–16 characters)</label>
+      <input id="profileUsername" class="text-input" type="text" maxlength="16" autocomplete="off" placeholder="Your king name">
+      <label class="field-label">Avatar</label>
+      <div id="avatarPicker" class="avatar-picker">
+        <button class="avatar-option" type="button" data-avatar="🦁">🦁</button>
+        <button class="avatar-option" type="button" data-avatar="👑">👑</button>
+        <button class="avatar-option" type="button" data-avatar="💎">💎</button>
+        <button class="avatar-option" type="button" data-avatar="🤑">🤑</button>
+        <button class="avatar-option" type="button" data-avatar="😎">😎</button>
+        <button class="avatar-option" type="button" data-avatar="🦸">🦸</button>
+      </div>
+      <label class="field-label" for="countrySelect">Country</label>
+      <select id="countrySelect" class="text-input select-input">
+        <option value="BD" data-flag="🇧🇩">🇧🇩 Bangladesh</option>
+        <option value="IN" data-flag="🇮🇳">🇮🇳 India</option>
+        <option value="PK" data-flag="🇵🇰">🇵🇰 Pakistan</option>
+        <option value="US" data-flag="🇺🇸">🇺🇸 United States</option>
+        <option value="GB" data-flag="🇬🇧">🇬🇧 United Kingdom</option>
+        <option value="AE" data-flag="🇦🇪">🇦🇪 UAE</option>
+        <option value="MY" data-flag="🇲🇾">🇲🇾 Malaysia</option>
+        <option value="ID" data-flag="🇮🇩">🇮🇩 Indonesia</option>
+        <option value="NG" data-flag="🇳🇬">🇳🇬 Nigeria</option>
+        <option value="BR" data-flag="🇧🇷">🇧🇷 Brazil</option>
+      </select>
+      <button id="btnSaveProfile" class="btn btn-big btn-gold" type="button">Save Profile</button>
+    </div>
+    <h3 class="section-title">📊 Your Stats</h3>
+    <div id="statsGrid" class="stats-grid"></div>
+  </section>
+
+  <!-- ======================= SETTINGS ======================= -->
+  <section id="screen-settings" class="screen">
+    <header class="screen-header">
+      <button class="btn btn-back" type="button" data-back="screen-menu" aria-label="Back">◀</button>
+      <h2>⚙️ Settings</h2>
+      <div class="coin-pill small">🪙 <b class="coins-mirror">0</b></div>
+    </header>
+    <div class="card">
+      <label class="toggle-row">
+        <span>🎵 Music</span>
+        <input id="toggleMusic" type="checkbox" class="toggle-input">
+        <span class="toggle-switch" aria-hidden="true"></span>
+      </label>
+      <label class="toggle-row">
+        <span>🔊 Sound Effects</span>
+        <input id="toggleSfx" type="checkbox" class="toggle-input">
+        <span class="toggle-switch" aria-hidden="true"></span>
+      </label>
+      <div class="settings-row">
+        <span>🌐 Leaderboard</span>
+        <span id="firebaseStatus" class="status-pill">Local Mode</span>
+      </div>
+    </div>
+
+    <div class="card howto">
+      <h3>🎮 How to Play</h3>
+      <ul>
+        <li>👆 <b>Drag</b> on the screen, hold <b>◀ ▶</b>, or use <b>Arrow keys / A D</b> to move Sheru.</li>
+        <li>💵 Catch <b>banknotes</b>, 🪙 <b>gold coins</b> and 💎 <b>diamonds</b> to earn coins and score.</li>
+        <li>🧾 Dodge the <b>Tax Man</b> — he steals coins and a heart!</li>
+        <li>🧲⭐🛡️ Grab <b>power-ups</b>: Magnet, Double Coins, Shield, Slow-Mo and more.</li>
+        <li>👔 Earn lifetime coins to <b>level up</b>, unlock new outfits and become the Ultimate Emperor!</li>
+        <li>🎯 Finish daily missions, claim daily rewards and climb the leaderboard.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h3>ℹ️ About</h3>
+      <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
+      Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
+      Version <span id="appVersion">1.0.0</span></p>
+    </div>
+
+    <button id="btnReset" class="btn btn-big btn-red" type="button">🗑️ Reset Progress</button>
+  </section>
+
+  <!-- ======================= OVERLAY: MODES ======================= -->
+  <div id="overlay-modes" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Choose game mode">
+    <div class="overlay-card">
+      <button id="btnCloseModes" class="btn btn-close" type="button" aria-label="Close">✕</button>
+      <h2 class="overlay-title">🎮 Choose Your Mode</h2>
+      <button class="mode-card mode-classic" type="button" data-mode-kind="classic">
+        <span class="mode-icon">💵</span>
+        <span class="mode-text"><b>Classic</b><small>Endless catching. 3 hearts — dodge the Tax Man and climb from beggar to billionaire!</small></span>
+      </button>
+      <button class="mode-card mode-time" type="button" data-mode-kind="time">
+        <span class="mode-icon">⏱️</span>
+        <span class="mode-text"><b>Time Challenge • 60s</b><small>60 seconds on the clock. Catch as much money as you can before time runs out!</small></span>
+      </button>
+      <button class="mode-card mode-gold" type="button" data-mode-kind="goldrush">
+        <span class="mode-icon">🪙</span>
+        <span class="mode-text"><b>Gold Rush • 45s</b><small>45 seconds of raining gold! Coins and diamonds everywhere — grab the fortune!</small></span>
+      </button>
+      <button class="mode-card mode-survival" type="button" data-mode-kind="survival">
+        <span class="mode-icon">🔥</span>
+        <span class="mode-text"><b>Survival</b><small>Faster and faster, more Tax Men every wave. How long can Sheru survive?</small></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================= OVERLAY: PAUSE ======================= -->
+  <div id="overlay-pause" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Paused">
+    <div class="overlay-card narrow center">
+      <h2 class="overlay-title">⏸ Paused</h2>
+      <button id="btnResume" class="btn btn-big btn-green" type="button">▶ Resume</button>
+      <button id="btnRestart" class="btn btn-big btn-gold" type="button">🔁 Restart</button>
+      <button id="btnPauseHome" class="btn btn-big btn-slate" type="button">🏠 Home</button>
+    </div>
+  </div>
+
+  <!-- ======================= OVERLAY: LEVEL UP ======================= -->
+  <div id="overlay-levelup" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Level up">
+    <div class="overlay-card narrow center levelup-card">
+      <h2 class="overlay-title gold-text">🎉 LEVEL UP! 🎉</h2>
+      <canvas id="levelupCanvas"></canvas>
+      <div id="levelupName" class="levelup-name">Hard Worker</div>
+      <div id="levelupReward" class="levelup-reward">Reward: 🪙 100</div>
+      <button id="btnLevelupContinue" class="btn btn-big btn-gold" type="button">Continue ▶</button>
+    </div>
+  </div>
+
+  <!-- ======================= OVERLAY: GAME OVER ======================= -->
+  <div id="overlay-gameover" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Game over">
+    <div class="overlay-card center">
+      <h2 class="overlay-title">🏁 Game Over</h2>
+      <div id="goNewBest" class="new-best hidden">🌟 NEW BEST SCORE! 🌟</div>
+      <div class="go-score-label">FINAL SCORE</div>
+      <div id="goScore" class="go-score">0</div>
+      <div class="go-grid">
+        <div class="go-stat"><span>🪙 Coins Earned</span><b id="goCoins">0</b></div>
+        <div class="go-stat"><span>🧾 Tax Penalty</span><b id="goTax" class="red-text">-0</b></div>
+        <div class="go-stat"><span>🏆 Best Score</span><b id="goBest">0</b></div>
+        <div class="go-stat"><span>👑 Level</span><b id="goLevel">Lv 1</b></div>
+      </div>
+      <div id="goAchievements" class="go-achievements"></div>
+      <button id="btnPlayAgain" class="btn btn-big btn-green" type="button">🔁 Play Again</button>
+      <div class="btn-row">
+        <button id="btnGoHome" class="btn btn-half btn-slate" type="button">🏠 Home</button>
+        <button id="btnGoLeaderboard" class="btn btn-half btn-gold" type="button">🏆 Leaderboard</button>
+      </div>
+      <button id="btnGoUpgrade" class="btn btn-big btn-purple" type="button">👔 Upgrade Sheru</button>
+    </div>
+  </div>
+
+  <!-- ======================= OVERLAY: USERNAME ======================= -->
+  <div id="overlay-username" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Welcome">
+    <div class="overlay-card narrow center">
+      <div class="welcome-lion">🦁👑</div>
+      <h2 class="overlay-title">Welcome, Future King!</h2>
+      <p class="welcome-text">Sheru starts with nothing… but with your help he will catch money, collect gold and become the Ultimate Emperor. What should the world call you?</p>
+      <input id="usernameInput" class="text-input center-input" type="text" maxlength="16" autocomplete="off" placeholder="Your username">
+      <button id="btnStartUsername" class="btn btn-big btn-gold" type="button">▶ Start Playing</button>
+      <button id="btnSkipUsername" class="btn btn-text" type="button">Skip for now</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+</div>
+
+<script src="js/firebase-config.js"></script>
+<script src="js/config.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/character.js"></script>
+<script src="js/firebase.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
