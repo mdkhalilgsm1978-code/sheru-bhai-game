@@ -48,6 +48,8 @@
       running: true,
       paused: false,
       levelUpPause: false,
+      revivePause: false,   /* waiting on the revive-ad offer */
+      reviveUsed: false,    /* one revive per game */
       ended: false,
       sessionId: 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9),
       startedAt: nowIso(),
@@ -276,7 +278,7 @@
 
     if (!S.paused && !S.ended) {
       S.animT += dt;
-      if (!S.levelUpPause) {
+      if (!S.levelUpPause && !S.revivePause) {
         update(dt);
       } else {
         updateFx(dt); /* particles/floaters keep celebrating */
@@ -400,7 +402,7 @@
       if (caught) {
         S.items.splice(i, 1);
         onCatch(item, drawX);
-        if (!S || S.ended) return; /* game may have ended inside onCatch */
+        if (!S || S.ended || S.revivePause) return; /* ended / revive offer inside onCatch */
         continue;
       }
       if (item.y - item.size > gy + S.H * 0.04) {
@@ -503,8 +505,44 @@
     if (S.hearts !== null) {
       S.hearts--;
       emitHud();
-      if (S.hearts <= 0) endGame(false);
+      if (S.hearts <= 0) offerRevive();
     }
+  }
+
+  /* Death by Tax Man: one rewarded-ad revive per game. The engine
+     freezes (revivePause) and hands accept/decline to the UI; stats and
+     game-over are only finalized on decline (or if no offer is wired).
+     Timed modes ending on the clock never pass through here. */
+  function offerRevive() {
+    if (!S || S.ended) return;
+    if (S.reviveUsed || !S.callbacks.onReviveOffer) { endGame(false); return; }
+    S.revivePause = true;
+    var settled = false;
+    var accept = function () {
+      if (settled || !S || S.ended) return false;
+      settled = true;
+      S.reviveUsed = true;
+      S.revivePause = false;
+      S.hearts = 1;
+      S.items = []; /* clear the screen so Sheru is not instantly re-hit */
+      S.mood = 'happy';
+      S.moodTimer = 0.9;
+      S.lastTs = 0;
+      burst(S.playerX, groundY() - playerH() * 0.8,
+        ['#ff8ab0', '#ffd94d', '#ffffff'], 34);
+      if (SB.audio) SB.audio.play('powerup');
+      emitHud();
+      return true;
+    };
+    var decline = function () {
+      if (settled || !S || S.ended) return;
+      settled = true;
+      S.revivePause = false;
+      endGame(false);
+    };
+    safeCall(S.callbacks.onReviveOffer, accept, decline);
+    /* If the UI never settles the offer, the game stays frozen behind
+       its overlay — the UI always wires both buttons. */
   }
 
   function activatePowerup(name, x, y) {
@@ -566,6 +604,7 @@
   function endGame(completed, abandoned) {
     if (!S || S.ended) return;
     S.ended = true;
+    S.revivePause = false;
     S.running = false;
     if (S.rafId) cancelAnimationFrame(S.rafId);
     if (S.onResize) window.removeEventListener('resize', S.onResize);

@@ -236,6 +236,7 @@
     </div>
     <div id="dailyGrid" class="daily-grid"></div>
     <button id="btnClaimDaily" class="img-btn btn-wide-img" type="button" aria-label="Claim Reward"><img data-asset="btn-claim" alt="Claim Reward"></button>
+    <button id="btnAdFreeCoins" class="btn btn-big btn-ad btn-ad-coins hidden" type="button"><img data-asset="icon-chest" alt=""><span id="adFreeCoinsLabel">Watch Ad — Free 500 Coins</span></button>
     <p id="dailyMessage" class="center-note"></p>
   </section>
 
@@ -349,7 +350,7 @@
       <img class="about-logo" data-asset="logo" alt="SHERU BHAI">
       <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
       Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
-      Version <span id="appVersion">1.5.0</span></p>
+      Version <span id="appVersion">1.6.0</span></p>
     </div>
 
     <button id="btnReset" class="btn btn-big btn-red btn-reset" type="button"><img class="title-icon" data-asset="set-reset" alt=""> Reset Progress</button>
@@ -390,6 +391,17 @@
     </div>
   </div>
 
+  <!-- ======================= OVERLAY: REVIVE (rewarded ad) ======================= -->
+  <div id="overlay-revive" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Revive">
+    <div class="overlay-card narrow center">
+      <img class="revive-heart-img" data-asset="icon-heart" alt="">
+      <h2 class="overlay-title">SHERU IS DOWN!</h2>
+      <p class="welcome-text">The Tax Man got him… Watch a short ad to revive Sheru with 1 heart and keep catching!</p>
+      <button id="btnAdRevive" class="btn btn-big btn-ad btn-ad-revive" type="button"><img data-asset="icon-heart" alt=""><span>Watch Ad — Revive</span></button>
+      <button id="btnReviveDecline" class="btn btn-text" type="button">No thanks</button>
+    </div>
+  </div>
+
   <!-- ======================= OVERLAY: GAME OVER ======================= -->
   <div id="overlay-gameover" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Game over">
     <div class="overlay-card center">
@@ -404,6 +416,7 @@
         <div class="go-stat"><span><img class="title-icon" data-asset="icon-crown" alt=""> Level</span><b id="goLevel">Lv 1</b></div>
       </div>
       <div id="goAchievements" class="go-achievements"></div>
+      <button id="btnAdDouble" class="btn btn-big btn-ad btn-ad-double hidden" type="button"><img data-asset="item-coin" alt=""><span id="adDoubleLabel">Watch Ad — 2x Coins</span></button>
       <button id="btnPlayAgain" class="img-btn btn-wide-img" type="button" aria-label="Play Again"><img data-asset="btn-again" alt="Play Again"></button>
       <div class="btn-row">
         <button id="btnGoHome" class="btn btn-half btn-slate" type="button">🏠 Home</button>
@@ -435,6 +448,7 @@
 <script src="js/character.js"></script>
 <script src="js/firebase.js"></script>
 <script src="js/assets.js"></script>
+<script src="js/ads.js"></script>
 <script src="js/game.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>

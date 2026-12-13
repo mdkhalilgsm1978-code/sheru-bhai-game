@@ -1,0 +1,488 @@
+package com.tanvir.sherubhai.unityads;
+
+import android.app.Activity;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.unity3d.ads.IUnityAdsInitializationListener;
+import com.unity3d.ads.IUnityAdsLoadListener;
+import com.unity3d.ads.IUnityAdsShowListener;
+import com.unity3d.ads.UnityAds;
+import com.unity3d.services.banners.BannerErrorInfo;
+import com.unity3d.services.banners.BannerView;
+import com.unity3d.services.banners.UnityBannerSize;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Sheru Bhai — Unity Ads Capacitor plugin (Android).
+ *
+ * JS API (window.Capacitor.Plugins.UnityAds):
+ *   initialize({ gameId, testMode })      -> { initialized, version }
+ *   loadAd({ placementId })               -> { placementId, loaded }
+ *   showAd({ placementId })               -> { placementId, completed, state }
+ *   isReady({ placementId })              -> { placementId, ready }
+ *   showBanner({ placementId })           -> { placementId, shown }
+ *   hideBanner()                          -> { hidden }
+ * Events: adLoaded, adFailedToLoad, adShown, adCompleted, adFailedToShow,
+ *         bannerLoaded, bannerFailedToLoad, bannerClicked.
+ *
+ * showAd resolves ONLY from the SDK show-complete callback, with
+ * completed=true exclusively for UnityAdsShowCompletionState.COMPLETED,
+ * so JS can never grant a rewarded reward for a skipped/failed ad.
+ */
+@CapacitorPlugin(name = "UnityAds")
+public class UnityAdsPlugin extends Plugin {
+
+    private static final String TAG = "SheruUnityAds";
+
+    private boolean initialized = false;
+    private final Set<String> loadedPlacements = new HashSet<>();
+    private final Set<String> loadingPlacements = new HashSet<>();
+    private final Map<String, PluginCall> pendingShowCalls = new HashMap<>();
+    private final Map<String, PluginCall> pendingLoadCalls = new HashMap<>();
+
+    private BannerView bannerView = null;
+    private String bannerPlacementId = null;
+    private boolean bannerWanted = false;
+    private PluginCall pendingBannerCall = null;
+
+    /* ------------------------------------------------------------ init */
+
+    @PluginMethod
+    public void initialize(final PluginCall call) {
+        final String gameId = call.getString("gameId");
+        final boolean testMode = Boolean.TRUE.equals(call.getBoolean("testMode", true));
+        if (gameId == null || gameId.isEmpty()) {
+            call.reject("gameId is required");
+            return;
+        }
+        if (initialized || UnityAds.isInitialized()) {
+            initialized = true;
+            JSObject ret = new JSObject();
+            ret.put("initialized", true);
+            ret.put("version", UnityAds.getVersion());
+            call.resolve(ret);
+            return;
+        }
+        final Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("No activity available");
+            return;
+        }
+        call.setKeepAlive(true);
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    UnityAds.initialize(activity, gameId, testMode,
+                        new IUnityAdsInitializationListener() {
+                            @Override
+                            public void onInitializationComplete() {
+                                initialized = true;
+                                Log.i(TAG, "Unity Ads initialized (testMode=" + testMode + ")");
+                                JSObject ret = new JSObject();
+                                ret.put("initialized", true);
+                                ret.put("version", UnityAds.getVersion());
+                                call.resolve(ret);
+                                call.setKeepAlive(false);
+                                notifyListeners("initialized", ret);
+                            }
+
+                            @Override
+                            public void onInitializationFailed(
+                                    UnityAds.UnityAdsInitializationError error, String message) {
+                                Log.w(TAG, "Unity Ads init failed: " + error + " " + message);
+                                call.reject("Unity Ads init failed: " + error + " " + message);
+                                call.setKeepAlive(false);
+                                JSObject data = new JSObject();
+                                data.put("error", String.valueOf(error));
+                                data.put("message", message);
+                                notifyListeners("initializationFailed", data);
+                            }
+                        });
+                } catch (Exception e) {
+                    call.reject("Unity Ads init exception: " + e.getMessage());
+                    call.setKeepAlive(false);
+                }
+            }
+        });
+    }
+
+    /* -------------------------------------------------- load / show ads */
+
+    @PluginMethod
+    public void loadAd(final PluginCall call) {
+        final String placementId = call.getString("placementId");
+        if (placementId == null || placementId.isEmpty()) {
+            call.reject("placementId is required");
+            return;
+        }
+        if (loadedPlacements.contains(placementId)) {
+            JSObject ret = new JSObject();
+            ret.put("placementId", placementId);
+            ret.put("loaded", true);
+            call.resolve(ret);
+            return;
+        }
+        call.setKeepAlive(true);
+        synchronized (this) {
+            PluginCall previous = pendingLoadCalls.put(placementId, call);
+            if (previous != null && previous != call) {
+                previous.reject("Superseded by a newer loadAd call");
+                previous.setKeepAlive(false);
+            }
+        }
+        loadPlacement(placementId);
+    }
+
+    private void loadPlacement(final String placementId) {
+        if (!initialized && !UnityAds.isInitialized()) {
+            failPendingLoad(placementId, "Unity Ads is not initialized");
+            return;
+        }
+        synchronized (this) {
+            if (loadingPlacements.contains(placementId)) return;
+            loadingPlacements.add(placementId);
+        }
+        try {
+            UnityAds.load(placementId, new IUnityAdsLoadListener() {
+                @Override
+                public void onUnityAdsAdLoaded(String loadedId) {
+                    synchronized (UnityAdsPlugin.this) {
+                        loadingPlacements.remove(loadedId);
+                        loadedPlacements.add(loadedId);
+                    }
+                    Log.i(TAG, "Ad loaded: " + loadedId);
+                    JSObject data = new JSObject();
+                    data.put("placementId", loadedId);
+                    data.put("loaded", true);
+                    notifyListeners("adLoaded", data);
+                    PluginCall pending;
+                    synchronized (UnityAdsPlugin.this) {
+                        pending = pendingLoadCalls.remove(loadedId);
+                    }
+                    if (pending != null) {
+                        pending.resolve(data);
+                        pending.setKeepAlive(false);
+                    }
+                }
+
+                @Override
+                public void onUnityAdsFailedToLoad(String failedId,
+                        UnityAds.UnityAdsLoadError error, String message) {
+                    synchronized (UnityAdsPlugin.this) {
+                        loadingPlacements.remove(failedId);
+                        loadedPlacements.remove(failedId);
+                    }
+                    Log.w(TAG, "Ad failed to load " + failedId + ": " + error + " " + message);
+                    JSObject data = new JSObject();
+                    data.put("placementId", failedId);
+                    data.put("error", String.valueOf(error));
+                    data.put("message", message);
+                    notifyListeners("adFailedToLoad", data);
+                    failPendingLoad(failedId, "Failed to load " + failedId + ": " + error);
+                }
+            });
+        } catch (Exception e) {
+            synchronized (this) {
+                loadingPlacements.remove(placementId);
+            }
+            failPendingLoad(placementId, "load exception: " + e.getMessage());
+        }
+    }
+
+    private void failPendingLoad(String placementId, String message) {
+        PluginCall pending;
+        synchronized (this) {
+            pending = pendingLoadCalls.remove(placementId);
+        }
+        if (pending != null) {
+            pending.reject(message);
+            pending.setKeepAlive(false);
+        }
+    }
+
+    @PluginMethod
+    public void isReady(PluginCall call) {
+        String placementId = call.getString("placementId");
+        JSObject ret = new JSObject();
+        ret.put("placementId", placementId);
+        ret.put("ready", placementId != null && loadedPlacements.contains(placementId));
+        ret.put("initialized", initialized || UnityAds.isInitialized());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void showAd(final PluginCall call) {
+        final String placementId = call.getString("placementId");
+        if (placementId == null || placementId.isEmpty()) {
+            call.reject("placementId is required");
+            return;
+        }
+        if (!loadedPlacements.contains(placementId)) {
+            // Never fake a show: kick a (re)load and tell JS it was not ready.
+            loadPlacement(placementId);
+            call.reject("Ad not ready: " + placementId);
+            return;
+        }
+        final Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("No activity available");
+            return;
+        }
+        call.setKeepAlive(true);
+        synchronized (this) {
+            PluginCall previous = pendingShowCalls.put(placementId, call);
+            if (previous != null && previous != call) {
+                previous.reject("Superseded by a newer showAd call");
+                previous.setKeepAlive(false);
+            }
+        }
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    UnityAds.show(activity, placementId, new IUnityAdsShowListener() {
+                        @Override
+                        public void onUnityAdsShowFailure(String failedId,
+                                UnityAds.UnityAdsShowError error, String message) {
+                            Log.w(TAG, "Ad show failed " + failedId + ": " + error + " " + message);
+                            synchronized (UnityAdsPlugin.this) {
+                                loadedPlacements.remove(failedId);
+                            }
+                            JSObject data = new JSObject();
+                            data.put("placementId", failedId);
+                            data.put("error", String.valueOf(error));
+                            data.put("message", message);
+                            notifyListeners("adFailedToShow", data);
+                            PluginCall pending = takePendingShow(failedId);
+                            if (pending != null) {
+                                JSObject ret = new JSObject();
+                                ret.put("placementId", failedId);
+                                ret.put("completed", false);
+                                ret.put("state", "FAILED");
+                                pending.resolve(ret);
+                                pending.setKeepAlive(false);
+                            }
+                            loadPlacement(failedId); // preload the next one
+                        }
+
+                        @Override
+                        public void onUnityAdsShowStart(String shownId) {
+                            JSObject data = new JSObject();
+                            data.put("placementId", shownId);
+                            notifyListeners("adShown", data);
+                        }
+
+                        @Override
+                        public void onUnityAdsShowClick(String clickedId) {
+                            JSObject data = new JSObject();
+                            data.put("placementId", clickedId);
+                            notifyListeners("adClicked", data);
+                        }
+
+                        @Override
+                        public void onUnityAdsShowComplete(String completedId,
+                                UnityAds.UnityAdsShowCompletionState state) {
+                            boolean completed =
+                                state == UnityAds.UnityAdsShowCompletionState.COMPLETED;
+                            Log.i(TAG, "Ad complete " + completedId + ": " + state);
+                            synchronized (UnityAdsPlugin.this) {
+                                loadedPlacements.remove(completedId);
+                            }
+                            JSObject data = new JSObject();
+                            data.put("placementId", completedId);
+                            data.put("completed", completed);
+                            data.put("state", String.valueOf(state));
+                            notifyListeners("adCompleted", data);
+                            PluginCall pending = takePendingShow(completedId);
+                            if (pending != null) {
+                                pending.resolve(data);
+                                pending.setKeepAlive(false);
+                            }
+                            loadPlacement(completedId); // preload the next one
+                        }
+                    });
+                } catch (Exception e) {
+                    PluginCall pending = takePendingShow(placementId);
+                    if (pending != null) {
+                        pending.reject("show exception: " + e.getMessage());
+                        pending.setKeepAlive(false);
+                    }
+                }
+            }
+        });
+    }
+
+    private PluginCall takePendingShow(String placementId) {
+        synchronized (this) {
+            return pendingShowCalls.remove(placementId);
+        }
+    }
+
+    /* ------------------------------------------------------------ banner */
+
+    @PluginMethod
+    public void showBanner(final PluginCall call) {
+        final String placementId = call.getString("placementId");
+        if (placementId == null || placementId.isEmpty()) {
+            call.reject("placementId is required");
+            return;
+        }
+        final Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("No activity available");
+            return;
+        }
+        bannerWanted = true;
+        call.setKeepAlive(true);
+        if (pendingBannerCall != null && pendingBannerCall != call) {
+            pendingBannerCall.reject("Superseded by a newer showBanner call");
+            pendingBannerCall.setKeepAlive(false);
+        }
+        pendingBannerCall = call;
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (bannerView != null && placementId.equals(bannerPlacementId)) {
+                        bannerView.setVisibility(View.VISIBLE);
+                        bannerView.bringToFront();
+                        bannerView.load(); // refresh content
+                        return;
+                    }
+                    destroyBannerView();
+                    bannerPlacementId = placementId;
+                    bannerView = new BannerView(activity, placementId, new UnityBannerSize(320, 50));
+                    bannerView.setListener(new BannerView.IListener() {
+                        @Override
+                        public void onBannerLoaded(BannerView view) {
+                            Log.i(TAG, "Banner loaded: " + bannerPlacementId);
+                            if (bannerWanted && view != null) {
+                                view.setVisibility(View.VISIBLE);
+                                view.bringToFront();
+                            }
+                            JSObject data = new JSObject();
+                            data.put("placementId", bannerPlacementId);
+                            data.put("shown", bannerWanted);
+                            notifyListeners("bannerLoaded", data);
+                            resolvePendingBanner(data);
+                        }
+
+                        @Override
+                        public void onBannerFailedToLoad(BannerView view, BannerErrorInfo errorInfo) {
+                            String message = errorInfo != null ? errorInfo.errorMessage : "unknown";
+                            Log.w(TAG, "Banner failed: " + message);
+                            JSObject data = new JSObject();
+                            data.put("placementId", bannerPlacementId);
+                            data.put("message", message);
+                            notifyListeners("bannerFailedToLoad", data);
+                            PluginCall pending = pendingBannerCall;
+                            pendingBannerCall = null;
+                            if (pending != null) {
+                                pending.reject("Banner failed to load: " + message);
+                                pending.setKeepAlive(false);
+                            }
+                        }
+
+                        @Override
+                        public void onBannerClick(BannerView view) {
+                            JSObject data = new JSObject();
+                            data.put("placementId", bannerPlacementId);
+                            notifyListeners("bannerClicked", data);
+                        }
+
+                        @Override
+                        public void onBannerLeftApplication(BannerView view) {
+                            JSObject data = new JSObject();
+                            data.put("placementId", bannerPlacementId);
+                            notifyListeners("bannerLeftApplication", data);
+                        }
+                    });
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
+                        FrameLayout.LayoutParams.WRAP_CONTENT);
+                    params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                    ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+                    decor.addView(bannerView, params);
+                    bannerView.setVisibility(View.INVISIBLE); // until loaded
+                    bannerView.load();
+                } catch (Exception e) {
+                    PluginCall pending = pendingBannerCall;
+                    pendingBannerCall = null;
+                    if (pending != null) {
+                        pending.reject("showBanner exception: " + e.getMessage());
+                        pending.setKeepAlive(false);
+                    }
+                }
+            }
+        });
+    }
+
+    private void resolvePendingBanner(JSObject data) {
+        PluginCall pending = pendingBannerCall;
+        pendingBannerCall = null;
+        if (pending != null) {
+            pending.resolve(data);
+            pending.setKeepAlive(false);
+        }
+    }
+
+    @PluginMethod
+    public void hideBanner(PluginCall call) {
+        bannerWanted = false;
+        final Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (bannerView != null) {
+                        bannerView.setVisibility(View.GONE);
+                    }
+                }
+            });
+        }
+        JSObject ret = new JSObject();
+        ret.put("hidden", true);
+        call.resolve(ret);
+    }
+
+    private void destroyBannerView() {
+        if (bannerView != null) {
+            try {
+                ViewGroup parent = (ViewGroup) bannerView.getParent();
+                if (parent != null) parent.removeView(bannerView);
+                bannerView.destroy();
+            } catch (Exception e) {
+                Log.w(TAG, "Banner destroy failed: " + e.getMessage());
+            }
+            bannerView = null;
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        final Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    destroyBannerView();
+                }
+            });
+        }
+        super.handleOnDestroy();
+    }
+}

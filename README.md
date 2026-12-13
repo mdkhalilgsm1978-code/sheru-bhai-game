@@ -1,7 +1,7 @@
 # 🦁👑 SHERU BHAI: From Beggar to Billionaire
 
 
-**Version 1.5.0** — device account (one account per device, auto-detected, no Gmail/Google sign-in) with cloud save to `players/{uid}`; includes v1.4.3 pause fix.
+**Version 1.6.0** — device account (one account per device, auto-detected, no Gmail/Google sign-in) with cloud save to `players/{uid}`; includes v1.4.3 pause fix.
 
 **Version 1.4.3** — premium AI 3D art: 10 outfit sprites, mansion home + street gameplay backgrounds, glossy icon/item/power-up sprites, Tax Man villain, reference-matched home screen.
 **Catch Money. Collect Gold. Upgrade Your Life. Become the King!**
@@ -158,3 +158,21 @@ sheru-bhai/
   dedupe.
 - No fake leaderboard players, ever: Local Mode shows only your own real
   records, and Global Mode shows only verified submissions.
+
+
+## Unity Ads (v1.6.0, Android APK only)
+
+Local Capacitor plugin in `plugins/unity-ads/` wraps the Unity Ads
+Android SDK 4.12.5. Game ID `800527439`; placements
+`BP_Banner_Android` (bottom of menu screens, never gameplay),
+`BP_Rewarded_Android` (revive once per game, 2x session coins,
+free 500 coins on the Daily screen with a 4-hour cooldown), and
+`BP_Interstitial_Android` (leaving game over, every 3rd finished
+game, never after a rewarded ad). Web build is a no-op: no ads,
+ad buttons hidden. Rewards are granted only on the SDK COMPLETED
+callback.
+
+**Test mode:** `ADS_TEST_MODE = true` in `www/js/ads.js` — flip that
+one constant to `false` for real ads once the Unity project is
+approved. CI installs the plugin with `npm install ./plugins/unity-ads`
+before `npx cap sync android` (see `.github/workflows/release.yml`).

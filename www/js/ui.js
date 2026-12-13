@@ -24,6 +24,14 @@
   var pickedAvatar = null;
   var lbTab = 'global';
   var lbRequestSeq = 0;
+  /* Unity Ads (v1.6.0) */
+  var lastResult = null;
+  var doubleCoinsUsed = false;
+  var reviveAccept = null;
+  var reviveDecline = null;
+  var adBusy = false;
+  var FREE_COINS_AMOUNT = 500;
+  var FREE_COINS_COOLDOWN_MS = 4 * 60 * 60 * 1000;
 
   /* ---------------- definitions ---------------- */
   var MISSIONS = [
@@ -226,6 +234,8 @@
     if (id === 'screen-settings') renderSettings();
     var el = $(id);
     if (el) el.scrollTop = 0;
+    /* Banner on menu screens only; hidden during gameplay. */
+    if (SB.ads) SB.ads.onScreen(id);
   }
   function showOverlay(id) { $(id).classList.remove('hidden'); }
   function hideOverlay(id) { $(id).classList.add('hidden'); }
@@ -341,6 +351,9 @@
     hideOverlay('overlay-pause');
     hideOverlay('overlay-gameover');
     hideOverlay('overlay-levelup');
+    hideOverlay('overlay-revive');
+    doubleCoinsUsed = false;
+    if (SB.ads) SB.ads.resetGameOverFlags();
     showScreen('screen-game');
     var canvas = $('gameCanvas');
     fitCanvas(canvas); // size the backing store before the engine takes over
@@ -358,7 +371,8 @@
         onGameOver: onGameOver,
         onPowerup: onPowerup,
         onTax: onTax,
-        onAutoPause: onAutoPause
+        onAutoPause: onAutoPause,
+        onReviveOffer: onReviveOffer
       });
     } catch (err) {
       console.error('[SheruBhai] game start failed', err);
@@ -497,10 +511,95 @@
     box.innerHTML = html;
     setTimeout(function () { box.innerHTML = ''; }, 3800);
   }
+  /* ---------------- Unity Ads UI (v1.6.0) ---------------- */
+  function adsNative() { return !!(SB.ads && SB.ads.isNative()); }
+  function renderAdButtons() {
+    var dbl = $('btnAdDouble');
+    if (dbl) {
+      var show = adsNative() && lastResult && !lastResult.abandoned &&
+        (lastResult.coinsCollected || 0) > 0 && !doubleCoinsUsed;
+      dbl.classList.toggle('hidden', !show);
+      dbl.disabled = adBusy || !(SB.ads && SB.ads.rewardedReady());
+      var lbl = $('adDoubleLabel');
+      if (lbl && lastResult) {
+        lbl.textContent = 'Watch Ad — 2x Coins (+' + fmt(lastResult.coinsCollected) + ')';
+      }
+    }
+    renderFreeCoinsButton();
+  }
+  function freeCoinsWaitMs() {
+    var at = Number(state && state.adsFreeCoinsAt) || 0;
+    return Math.max(0, at + FREE_COINS_COOLDOWN_MS - Date.now());
+  }
+  function renderFreeCoinsButton() {
+    var btn = $('btnAdFreeCoins');
+    if (!btn) return;
+    btn.classList.toggle('hidden', !adsNative());
+    if (!adsNative()) return;
+    var wait = freeCoinsWaitMs();
+    btn.disabled = adBusy || wait > 0 || !(SB.ads && SB.ads.rewardedReady());
+    var lbl = $('adFreeCoinsLabel');
+    if (lbl) {
+      if (wait > 0) {
+        var mins = Math.ceil(wait / 60000);
+        lbl.textContent = 'Free 500 Coins in ' +
+          (mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm');
+      } else {
+        lbl.textContent = 'Watch Ad — Free ' + FREE_COINS_AMOUNT + ' Coins';
+      }
+    }
+  }
+  function onReviveOffer(accept, decline) {
+    /* No ad ready (web / no fill): go straight to game over, no dead offer. */
+    if (!SB.ads || !SB.ads.rewardedReady()) { decline(); return; }
+    reviveAccept = accept;
+    reviveDecline = decline;
+    var btn = $('btnAdRevive');
+    if (btn) btn.disabled = false;
+    showOverlay('overlay-revive');
+  }
+  function settleRevive(accepted) {
+    hideOverlay('overlay-revive');
+    var accept = reviveAccept, decline = reviveDecline;
+    reviveAccept = reviveDecline = null;
+    if (accepted && accept) {
+      accept();
+      toast('❤️ Sheru revived! Keep catching!');
+    } else if (decline) {
+      decline();
+    }
+  }
+  function watchRewardedFor(onCompleted) {
+    if (adBusy || !SB.ads || !SB.ads.rewardedReady()) return;
+    adBusy = true;
+    renderAdButtons();
+    SB.ads.showRewarded().then(function (completed) {
+      adBusy = false;
+      if (completed) onCompleted();
+      else toast('📺 Ad not completed — no reward.');
+      renderAdButtons();
+    }).catch(function () {
+      adBusy = false;
+      renderAdButtons();
+    });
+  }
+  /* Interstitial when leaving the game-over screen (every 3rd game,
+     never after a rewarded ad — enforced inside SB.ads). */
+  function leaveGameOver(action) {
+    hideOverlay('overlay-gameover');
+    if (SB.ads && SB.ads.interstitialDue()) {
+      SB.ads.showInterstitial().then(function () { action(); })
+        .catch(function () { action(); });
+    } else {
+      action();
+    }
+  }
+
   function onAutoPause() {
     if (currentScreen !== 'screen-game') return;
     if (!$('overlay-gameover').classList.contains('hidden')) return;
     if (!$('overlay-levelup').classList.contains('hidden')) return;
+    if (!$('overlay-revive').classList.contains('hidden')) return;
     showOverlay('overlay-pause');
   }
   function pauseGame() {
@@ -522,6 +621,8 @@
     hideOverlay('overlay-pause');
     hideOverlay('overlay-gameover');
     hideOverlay('overlay-levelup');
+    hideOverlay('overlay-revive');
+    reviveAccept = reviveDecline = null;
     showScreen('screen-menu');
   }
 
@@ -554,6 +655,9 @@
     if (!result) return;
     if (result.sessionId && result.sessionId === lastGameOverSession) return;
     lastGameOverSession = result.sessionId || null;
+    lastResult = result;
+    doubleCoinsUsed = false;
+    if (!result.abandoned && SB.ads) SB.ads.noteGameFinished();
     // (engine plays the gameover/victory sound)
     hideOverlay('overlay-pause');
     hideOverlay('overlay-levelup');
@@ -612,6 +716,7 @@
             esc(a.title) + ' — claim 🪙 ' + fmt(a.reward) + ' in Missions!</span>';
         }).join('')
       : '';
+    renderAdButtons();
     showOverlay('overlay-gameover');
   }
 
@@ -870,6 +975,7 @@
     $('dailyMessage').textContent = info.claimable
       ? 'Claim today to keep your streak alive!'
       : 'Your next reward unlocks tomorrow. Sheru believes in you! 🦁';
+    renderFreeCoinsButton();
   }
   function claimDaily() {
     var info = dailyInfo();
@@ -1009,6 +1115,13 @@
         if (currentScreen === 'screen-profile') renderProfile();
         if (currentScreen === 'screen-settings') renderSettings();
       });
+    }
+    if (SB.ads) {
+      SB.ads.onChange(function () {
+        renderAdButtons();
+        if (currentScreen === 'screen-daily') renderFreeCoinsButton();
+      });
+      SB.ads.init();
     }
     showScreen('screen-menu');
     maybeShowOnboarding();
@@ -1185,9 +1298,47 @@
       if (resume) resume();
     });
 
+    // Revive overlay (rewarded ad, once per game)
+    $('btnAdRevive').addEventListener('click', function () {
+      sound('click');
+      if (adBusy || !SB.ads || !SB.ads.rewardedReady()) return;
+      adBusy = true;
+      $('btnAdRevive').disabled = true;
+      SB.ads.showRewarded().then(function (completed) {
+        adBusy = false;
+        settleRevive(completed);
+        if (!completed) toast('📺 Ad not completed — no revive.');
+      }).catch(function () {
+        adBusy = false;
+        settleRevive(false);
+      });
+    });
+    $('btnReviveDecline').addEventListener('click', function () {
+      sound('click');
+      settleRevive(false);
+    });
+
     // Game-over overlay
-    $('btnPlayAgain').addEventListener('click', function () { sound('click'); startGame(currentModeKind); });
-    $('btnGoHome').addEventListener('click', function () { sound('click'); goHome(); });
+    $('btnAdDouble').addEventListener('click', function () {
+      sound('click');
+      if (!lastResult || doubleCoinsUsed) return;
+      var amount = Math.max(0, Math.floor(lastResult.coinsCollected) || 0);
+      if (!amount) return;
+      watchRewardedFor(function () {
+        doubleCoinsUsed = true;
+        claimRewardCoins(amount, 'mission'); /* spendable coins, not lifetime */
+        $('goCoins').textContent = '+' + fmt(amount * 2);
+        toast('🪙 Double coins! +' + fmt(amount) + ' bonus coins!');
+      });
+    });
+    $('btnPlayAgain').addEventListener('click', function () {
+      sound('click');
+      leaveGameOver(function () { startGame(currentModeKind); });
+    });
+    $('btnGoHome').addEventListener('click', function () {
+      sound('click');
+      leaveGameOver(function () { goHome(); });
+    });
     $('btnGoLeaderboard').addEventListener('click', function () {
       sound('click'); hideOverlay('overlay-gameover'); showScreen('screen-leaderboard');
     });
@@ -1206,6 +1357,16 @@
 
     // Daily
     $('btnClaimDaily').addEventListener('click', claimDaily);
+    $('btnAdFreeCoins').addEventListener('click', function () {
+      sound('click');
+      if (freeCoinsWaitMs() > 0) return;
+      watchRewardedFor(function () {
+        state.adsFreeCoinsAt = Date.now();
+        claimRewardCoins(FREE_COINS_AMOUNT, 'mission');
+        toast('🎁 +' + FREE_COINS_AMOUNT + ' free coins!');
+        renderDaily();
+      });
+    });
 
     // Profile
     $('avatarPicker').querySelectorAll('.avatar-option').forEach(function (opt) {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Unity Ads SDK declares its own permissions (INTERNET,
+         ACCESS_NETWORK_STATE, AD_ID) and ad activities in its AAR
+         manifest; they merge into the app automatically. -->
+</manifest>
