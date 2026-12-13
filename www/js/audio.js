@@ -15,6 +15,8 @@
   var musicTimer = null;
   var nextNoteTime = 0;
   var noteIndex = 0;
+  var musicWanted = false;   /* music should play whenever the page is visible */
+  var activeMusicOsc = [];   /* scheduled music oscillators, so stop is instant */
 
   function initOnGesture() {
     if (ctx) {
@@ -61,6 +63,13 @@
     g.connect(dest || sfxGain);
     osc.start(startAt);
     osc.stop(startAt + dur + 0.05);
+    if (dest && dest === musicGain) {
+      activeMusicOsc.push(osc);
+      osc.onended = function () {
+        var i = activeMusicOsc.indexOf(osc);
+        if (i >= 0) activeMusicOsc.splice(i, 1);
+      };
+    }
   }
 
   /* Short filtered noise burst (for tax thud / shield clang body). */
@@ -161,7 +170,8 @@
   var STEP = 0.34;                              /* seconds per melody step */
 
   function scheduleMusic() {
-    if (!ctx || !musicOn) return;
+    if (!ctx || !musicOn || !musicWanted) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     while (nextNoteTime < ctx.currentTime + 0.6) {
       var i = noteIndex % MELODY.length;
       var f = MELODY[i];
@@ -177,7 +187,9 @@
   }
 
   function startMusic() {
+    musicWanted = true;
     if (!ctx || !musicOn || musicTimer) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
     nextNoteTime = ctx.currentTime + 0.08;
     noteIndex = 0;
@@ -185,11 +197,44 @@
     musicTimer = setInterval(scheduleMusic, 250);
   }
 
-  function stopMusic() {
+  function silenceMusicNow() {
     if (musicTimer) {
       clearInterval(musicTimer);
       musicTimer = null;
     }
+    activeMusicOsc.slice().forEach(function (osc) {
+      try { osc.stop(); } catch (e) { /* already stopped */ }
+    });
+    activeMusicOsc = [];
+  }
+
+  function stopMusic() {
+    musicWanted = false;
+    silenceMusicNow();
+  }
+
+  /* Never keep playing in the background: when the page/app is hidden,
+     closed or loses focus, stop the music and suspend audio entirely.
+     When the player comes back, resume only if music was on. */
+  function onHidden() {
+    silenceMusicNow();
+    if (ctx && ctx.state === 'running' && ctx.suspend) ctx.suspend();
+  }
+  function onVisible() {
+    if (!ctx) return;
+    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    if (musicWanted && musicOn) startMusic();
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) onHidden(); else onVisible();
+    });
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', onHidden);
+    window.addEventListener('blur', onHidden);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
   }
 
   function setMusic(on) {
