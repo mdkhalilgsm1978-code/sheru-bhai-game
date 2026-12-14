@@ -34,15 +34,30 @@
   /* Free coins: unlimited, no cooldown (v1.7.6) */
 
   /* ---------------- definitions ---------------- */
-  var MISSIONS = [
-    { id: 'banknotes100', icon: 'item-banknote', title: 'Catch 100 banknotes', target: 100, reward: 300 },
-    { id: 'goldCoins10', icon: 'item-coin', title: 'Collect 10 gold coins', target: 10, reward: 400 },
-    { id: 'diamonds5', icon: 'item-diamond', title: 'Collect 5 diamonds', target: 5, reward: 600 },
-    { id: 'noTaxGame1', icon: 'item-tax', title: 'Finish a game with no Tax Man hits', target: 1, reward: 250 },
-    { id: 'playGames5', icon: 'btn-play', title: 'Play 5 games', target: 5, reward: 350 },
-    { id: 'earnCoins2000', icon: 'item-chest', title: 'Earn 2,000 coins', target: 2000, reward: 500 },
-    { id: 'reachLevel1', icon: 'icon-crown', title: 'Level up once', target: 1, reward: 1000 }
+  /* Endless missions (v1.7.9): claiming one instantly refills a new,
+     harder mission — the list is never empty. */
+  var MISSION_ACTIVE = 6;
+  var MISSION_POOL = [
+    { type: 'banknotes', icon: 'item-banknote', verb: 'Catch', noun: 'banknotes', base: 50, step: 50, reward: 300 },
+    { type: 'goldCoins', icon: 'item-coin', verb: 'Collect', noun: 'gold coins', base: 5, step: 5, reward: 400 },
+    { type: 'diamonds', icon: 'item-diamond', verb: 'Collect', noun: 'diamonds', base: 3, step: 2, reward: 600 },
+    { type: 'items', icon: 'icon-missions', verb: 'Catch', noun: 'items', base: 100, step: 100, reward: 350 },
+    { type: 'coins', icon: 'item-chest', verb: 'Earn', noun: 'coins in games', base: 1000, step: 1000, reward: 500 },
+    { type: 'games', icon: 'btn-play', verb: 'Play', noun: 'games', base: 3, step: 2, reward: 350 },
+    { type: 'noTax', icon: 'item-tax', verb: 'Finish', noun: 'games with no Tax Man hits', base: 1, step: 1, reward: 400 },
+    { type: 'score', icon: 'icon-leaderboard', verb: 'Score', noun: 'points in one game', base: 500, step: 500, reward: 500, max: true },
+    { type: 'rewarded', icon: 'item-chest', verb: 'Watch', noun: 'rewarded ads', base: 2, step: 2, reward: 400 },
+    { type: 'dailyClaim', icon: 'icon-daily', verb: 'Claim', noun: 'daily rewards', base: 1, step: 1, reward: 300 },
+    { type: 'levelUp', icon: 'icon-crown', verb: 'Level up', noun: 'times', base: 1, step: 1, reward: 1000 }
   ];
+  function missionDef(type) {
+    for (var i = 0; i < MISSION_POOL.length; i++) if (MISSION_POOL[i].type === type) return MISSION_POOL[i];
+    return MISSION_POOL[0];
+  }
+  function missionTitle(m) {
+    var d = missionDef(m.type);
+    return d.verb + ' ' + fmt(m.target) + ' ' + d.noun;
+  }
   var ACHIEVEMENTS = [
     { id: 'firstCatch', icon: 'icon-missions', title: 'First Catch', sub: 'Catch your very first item', reward: 100,
       test: function (s) { return (s.stats.itemsCollected || 0) >= 1; } },
@@ -247,18 +262,50 @@
   /* ---------------- menu ---------------- */
   function ensureDailyMissions() {
     if (!state.missions) state.missions = { date: '', progress: {}, claimed: {} };
-    if (state.missions.date !== todayKey(0)) {
-      state.missions = { date: todayKey(0), progress: {}, claimed: {} };
-      save();
-    }
     if (!state.missions.progress) state.missions.progress = {};
     if (!state.missions.claimed) state.missions.claimed = {};
+    var e = state.missions.endless;
+    if (!e || typeof e !== 'object') e = state.missions.endless = { active: [], seq: 0, completed: 0, tiers: {} };
+    if (!Array.isArray(e.active)) e.active = [];
+    if (!e.tiers || typeof e.tiers !== 'object') e.tiers = {};
+    e.seq = e.seq || 0; e.completed = e.completed || 0;
+    e.active = e.active.filter(function (m) { return m && m.uid && m.type && m.target > 0; });
+    refillMissions();
+  }
+  function refillMissions() {
+    var e = state.missions.endless;
+    var guard = 0;
+    while (e.active.length < MISSION_ACTIVE && guard++ < 50) {
+      var used = {};
+      e.active.forEach(function (m) { used[m.type] = true; });
+      var fresh = MISSION_POOL.filter(function (d) { return !used[d.type]; });
+      var pickFrom = fresh.length ? fresh : MISSION_POOL;
+      var def = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      var tier = (e.tiers[def.type] || 0) + 1;
+      e.tiers[def.type] = tier;
+      e.seq += 1;
+      e.active.push({
+        uid: 'm' + e.seq, type: def.type, tier: tier,
+        target: def.base + def.step * (tier - 1),
+        reward: Math.round(def.reward * (1 + 0.5 * (tier - 1)) / 10) * 10,
+        progress: 0
+      });
+    }
+  }
+  function addMissionProgress(metric, amount) {
+    if (!amount) return;
+    ensureDailyMissions();
+    var def = missionDef(metric);
+    state.missions.endless.active.forEach(function (m) {
+      if (m.type !== metric) return;
+      m.progress = def.max ? Math.max(m.progress || 0, amount)
+        : Math.min(m.target, (m.progress || 0) + amount);
+    });
   }
   function missionClaimable() {
     ensureDailyMissions();
-    return MISSIONS.some(function (m) {
-      return !state.missions.claimed[m.id] &&
-        (state.missions.progress[m.id] || 0) >= m.target;
+    return state.missions.endless.active.some(function (m) {
+      return (m.progress || 0) >= m.target;
     }) || ACHIEVEMENTS.some(function (a) {
       return state.achievements && state.achievements.unlocked[a.id] &&
         !state.achievements.claimed[a.id];
@@ -280,13 +327,8 @@
     var info = levelInfo(state.level || 1);
     var nextInfo = levelInfo(Math.min(10, (state.level || 1) + 1));
     var hasNext = (state.level || 1) < 10;
-    $('showcaseTitle').textContent = info.name.toUpperCase();
-    $('showcaseNext').textContent = hasNext
-      ? 'Next: ' + nextInfo.name + ' • ' + fmt(nextInfo.threshold)
-      : '👑 Maximum Level';
     $('statLifetime').textContent = fmt(state.lifetimeCoins);
     $('statNext').textContent = hasNext ? '/ ' + fmt(nextInfo.threshold) : '👑 MAX';
-    $('statRankTitle').textContent = info.name;
     var span = hasNext ? Math.max(1, nextInfo.threshold - info.threshold) : 1;
     var pct = hasNext
       ? Math.max(0, Math.min(1, ((state.lifetimeCoins || 0) - info.threshold) / span)) * 100 : 100;
@@ -303,9 +345,6 @@
     $('topXpFill').style.width = pct.toFixed(1) + '%';
     $('topXpText').textContent = fmt(Math.max(0, (state.lifetimeCoins || 0) - info.threshold)) +
       ' / ' + fmt(hasNext ? (nextInfo.threshold - info.threshold) : Math.max(1, state.lifetimeCoins || 0));
-    $('statFlag').textContent = p.flag || '🇧🇩';
-    $('statCardName').textContent = p.username || 'SheruFan';
-    $('statLevelPill').textContent = 'Lv. ' + (state.level || 1);
     renderCoins();
     $('dotMissions').classList.toggle('hidden', !missionClaimable());
     $('dotDaily').classList.toggle('hidden', !dailyInfo().claimable);
@@ -574,7 +613,7 @@
     renderAdButtons();
     SB.ads.showRewarded().then(function (completed) {
       adBusy = false;
-      if (completed) onCompleted();
+      if (completed) { addMissionProgress('rewarded', 1); save(); onCompleted(); }
       else toast('📺 Ad not completed — no reward.');
       renderAdButtons();
     }).catch(function () {
@@ -661,18 +700,17 @@
     hideOverlay('overlay-pause');
     hideOverlay('overlay-levelup');
 
-    // Missions progress (daily-reset aware).
+    // Endless missions progress.
     ensureDailyMissions();
-    var progress = state.missions.progress;
-    progress.banknotes100 = (progress.banknotes100 || 0) + (result.banknotes || 0);
-    progress.goldCoins10 = (progress.goldCoins10 || 0) + (result.goldCoins || 0);
-    progress.diamonds5 = (progress.diamonds5 || 0) + (result.diamonds || 0);
-    progress.noTaxGame1 = Math.max(progress.noTaxGame1 || 0, result.taxHits === 0 ? 1 : 0);
-    progress.playGames5 = (progress.playGames5 || 0) + 1;
-    progress.earnCoins2000 = (progress.earnCoins2000 || 0) + (result.coinsCollected || 0);
-    if ((state.level || 1) > levelAtGameStart) {
-      progress.reachLevel1 = Math.max(progress.reachLevel1 || 0, 1);
-    }
+    addMissionProgress('banknotes', result.banknotes || 0);
+    addMissionProgress('goldCoins', result.goldCoins || 0);
+    addMissionProgress('diamonds', result.diamonds || 0);
+    addMissionProgress('items', result.itemsCollected || 0);
+    addMissionProgress('coins', result.coinsCollected || 0);
+    addMissionProgress('games', 1);
+    if (result.taxHits === 0) addMissionProgress('noTax', 1);
+    addMissionProgress('score', result.score || 0);
+    if ((state.level || 1) > levelAtGameStart) addMissionProgress('levelUp', (state.level || 1) - levelAtGameStart);
 
     if (!state.stats) state.stats = {};
     state.stats.gamesPlayed = (state.stats.gamesPlayed || 0) + 1;
@@ -794,18 +832,17 @@
   function renderMissions() {
     renderCoins();
     ensureDailyMissions();
-    $('missionsDate').textContent = '• resets daily';
-    $('missionsList').innerHTML = MISSIONS.map(function (m) {
-      var done = Math.min(m.target, state.missions.progress[m.id] || 0);
-      var claimed = !!state.missions.claimed[m.id];
+    var e = state.missions.endless;
+    $('missionsDate').textContent = '• new mission after every claim • done: ' + fmt(e.completed);
+    $('missionsList').innerHTML = e.active.map(function (m) {
+      var def = missionDef(m.type);
+      var done = Math.min(m.target, m.progress || 0);
       var complete = done >= m.target;
       var pct = Math.round((done / m.target) * 100);
-      var action = claimed
-        ? '<span class="claimed-tag">✓ Claimed</span>'
-        : '<button type="button" class="claim-btn" data-mission="' + m.id + '"' +
-          (complete ? '' : ' disabled') + ' aria-label="Claim ' + fmt(m.reward) + ' coins"><img src="' + SB.assets.url('btn-claim') + '" alt="Claim"><span class="claim-amt">' + fmt(m.reward) + '</span></button>';
-      return '<div class="list-card"><div class="list-icon"><img src="' + SB.assets.url(m.icon) + '" alt=""></div>' +
-        '<div class="list-main"><div class="list-title">' + esc(m.title) + '</div>' +
+      var action = '<button type="button" class="claim-btn" data-mission="' + m.uid + '"' +
+        (complete ? '' : ' disabled') + ' aria-label="Claim ' + fmt(m.reward) + ' coins"><img src="' + SB.assets.url('btn-claim') + '" alt="Claim"><span class="claim-amt">' + fmt(m.reward) + '</span></button>';
+      return '<div class="list-card"><div class="list-icon"><img src="' + SB.assets.url(def.icon) + '" alt=""></div>' +
+        '<div class="list-main"><div class="list-title">' + esc(missionTitle(m)) + '</div>' +
         '<div class="list-sub">' + fmt(done) + ' / ' + fmt(m.target) +
         ' • Reward <span class="reward-tag"><img class="inline-coin" src="' + SB.assets.url('item-coin') + '" alt=""> ' + fmt(m.reward) + '</span></div>' +
         '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%"></div></div></div>' +
@@ -813,12 +850,18 @@
     }).join('');
     $('missionsList').querySelectorAll('[data-mission]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var mission = MISSIONS.filter(function (m) { return m.id === btn.getAttribute('data-mission'); })[0];
-        if (!mission || state.missions.claimed[mission.id]) return;
-        if ((state.missions.progress[mission.id] || 0) < mission.target) return;
-        state.missions.claimed[mission.id] = true;
+        ensureDailyMissions();
+        var e2 = state.missions.endless;
+        var idx = -1;
+        e2.active.forEach(function (m, i) { if (m.uid === btn.getAttribute('data-mission')) idx = i; });
+        if (idx < 0) return;
+        var mission = e2.active[idx];
+        if ((mission.progress || 0) < mission.target) return;
+        e2.active.splice(idx, 1);
+        e2.completed += 1;
+        refillMissions(); /* a new harder mission appears instantly */
         claimRewardCoins(mission.reward, 'mission');
-        toast('🎯 Mission complete! +' + fmt(mission.reward) + ' coins');
+        toast('🎯 Mission complete! +' + fmt(mission.reward) + ' coins • New mission added!');
         renderMissions();
       });
     });
@@ -992,6 +1035,7 @@
       streak: wasConsecutive ? (state.daily.streak || 0) + 1 : 1,
       dayIndex: info.todayIndex
     };
+    addMissionProgress('dailyClaim', 1);
     claimRewardCoins(reward, 'daily'); // coins only, never lifetimeCoins
     toast('🎁 Daily reward claimed: +' + fmt(reward) + ' coins! 🔥 ' + state.daily.streak + ' day streak');
     renderDaily();
@@ -1208,9 +1252,7 @@
     // Menu
     $('btnPlay').addEventListener('click', function () { sound('click'); showOverlay('overlay-modes'); });
     $('btnUpgrade').addEventListener('click', function () { sound('click'); showScreen('screen-upgrade'); });
-    $('btnMissions').addEventListener('click', function () { sound('click'); showScreen('screen-missions'); });
     $('btnLeaderboard').addEventListener('click', function () { sound('click'); showScreen('screen-leaderboard'); });
-    $('btnDaily').addEventListener('click', function () { sound('click'); showScreen('screen-daily'); });
     $('btnProfile').addEventListener('click', function () { sound('click'); showScreen('screen-profile'); });
     $('btnSettings').addEventListener('click', function () { sound('click'); showScreen('screen-settings'); });
     $('btnTopSettings').addEventListener('click', function () { sound('click'); showScreen('screen-settings'); });
@@ -1304,6 +1346,7 @@
       $('btnAdRevive').disabled = true;
       SB.ads.showRewarded().then(function (completed) {
         adBusy = false;
+        if (completed) { addMissionProgress('rewarded', 1); save(); }
         settleRevive(completed);
         if (!completed) toast('📺 Ad not completed — no revive.');
       }).catch(function () {

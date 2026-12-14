@@ -97,7 +97,7 @@
         totalEarned: 0,
         noTaxGames: 0
       },
-      missions: { date: '', progress: {}, claimed: {} },
+      missions: { date: '', progress: {}, claimed: {}, endless: { active: [], seq: 0, completed: 0, tiers: {} } },
       achievements: { unlocked: {}, claimed: {} },
       daily: { lastClaimDate: '', streak: 0, dayIndex: 0 },
       settings: { music: true, sfx: true, vibration: true, graphics: 'high', language: 'en' },

@@ -200,11 +200,15 @@
     var cm = plainMap(cloud.missions), lm = plainMap(state.missions);
     if (String(cm.date || '') > String(lm.date || '')) state.missions = cm;
     else if (cm.date && cm.date === lm.date) {
+      var le = plainMap(lm.endless), ce = plainMap(cm.endless);
       state.missions = {
         date: lm.date,
         progress: mergeMaxMap(lm.progress, cm.progress),
-        claimed: mergeMaxMap(lm.claimed, cm.claimed)
+        claimed: mergeMaxMap(lm.claimed, cm.claimed),
+        endless: (num(ce.completed) > num(le.completed)) ? ce : le
       };
+    } else if (plainMap(cm.endless).active && !plainMap(lm.endless).active) {
+      state.missions.endless = cm.endless;
     }
     state.achievements = mergeMaxMap(state.achievements, cloud.achievements);
     state.stats = mergeMaxMap(state.stats, cloud.stats);
