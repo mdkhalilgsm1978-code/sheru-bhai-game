@@ -1211,12 +1211,22 @@ body{font-weight:700}
   .hud-next{display:none}
 }
 
-/* ================= v1.6.0 Unity Ads =================
-   Native banner (320x50) overlays the bottom of the screen on menu
-   screens only. Space is reserved ONLY while a banner is actually
-   visible (body.ads-banner-visible, set from the SDK loaded callback),
-   so web/no-fill layouts are unchanged and nav buttons never hide
-   under the ad. Gameplay never gets the class. */
+/* ================= Banner (Adsterra 320x50, v1.8.2) =================
+   Fixed bottom-center on menu screens only (hidden in gameplay by
+   SB.ads.onScreen). Space is reserved ONLY while the banner iframe
+   has actually loaded and is visible (body.ads-banner-visible), so
+   offline/no-fill layouts keep no blank gap and nav buttons never
+   hide under the ad. z-index 15: above screens (1), below modals
+   (.overlay 20) and toast (40). */
+.adsterra-banner{
+  position:fixed;left:50%;transform:translateX(-50%);
+  bottom:var(--safe-bottom);width:320px;max-width:100vw;height:50px;
+  z-index:15;overflow:hidden;visibility:hidden;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;
+}
+.adsterra-banner.is-visible{visibility:visible;pointer-events:auto}
+.adsterra-banner.is-offscreen{display:none}
+.adsterra-banner iframe{border:0;display:block;max-width:100%}
 body.ads-banner-visible .screen{
   padding-bottom:calc(72px + var(--safe-bottom));
 }
@@ -1277,3 +1287,53 @@ body.ads-banner-visible .home-content{
 .btn-claim-daily.is-claimed img{display:none}
 .btn-claim-daily.is-claimed .btn-claim-label{display:grid;place-items:center;color:#fff;font-weight:800;font-size:.95rem;letter-spacing:.02em;text-shadow:0 2px 4px rgba(0,0,0,.6)}
 .btn-claim-daily:disabled{cursor:default}
+
+/* ================= v1.8.1 home/HUD cleanup =================
+   Removed: home stats card, Online pill, gameplay profile pill,
+   level/next pill, on-screen arrow buttons (drag anywhere).
+   Sheru gets the freed home space; gameplay gets a premium gold
+   progress bar with coin start + crown end cap. */
+#screen-menu .hero-zone{grid-template-columns:minmax(0,1fr) 64px}
+#screen-menu .hero-sheru{max-height:min(46dvh,calc(100% - 16px))}
+#screen-menu .hero-shadow{margin-top:-14px}
+@media (max-height:700px){
+  #screen-menu .hero-zone{grid-template-columns:minmax(0,1fr) 58px}
+}
+/* HUD row 1 now: Score + Coins + sound (pause pinned top-right) */
+.hud-row .hud-chip{flex:1}
+.hud-row .hud-score-chip{flex:1.15}
+#btnSound{flex:0 0 auto}
+/* Premium level-progress bar */
+.hud-progress-wrap{flex:1;display:flex;align-items:center;gap:2px;min-width:0;
+  padding:5px 8px 5px 6px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(38,23,71,.92),rgba(16,12,44,.94));
+  border:2px solid rgba(255,215,0,.75);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -8px 14px rgba(0,0,0,.4),0 8px 18px rgba(0,0,0,.45)}
+.hud-progress-coin{width:24px;height:24px;object-fit:contain;flex:0 0 auto;position:relative;z-index:2;
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.55))}
+.hud-progress-crown{width:30px;height:30px;object-fit:contain;flex:0 0 auto;position:relative;z-index:2;
+  margin:-4px -4px -4px -6px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6));
+  animation:floaty 2.6s ease-in-out infinite}
+.hud-progress-track{position:relative;flex:1;min-width:0;height:18px;border-radius:999px;
+  background:linear-gradient(180deg,#070B26,#141B4D);
+  border:1.5px solid rgba(255,215,0,.45);
+  box-shadow:inset 0 3px 7px rgba(0,0,0,.85),inset 0 -1px 0 rgba(255,255,255,.18)}
+.hud-progress-fill{position:relative;height:100%;width:0%;min-width:0;border-radius:999px;
+  background:linear-gradient(180deg,#FFF6B8 0%,#FFE14D 30%,#FFB800 62%,#F07D00 100%);
+  box-shadow:0 0 12px rgba(255,200,0,.85),0 0 26px rgba(255,170,0,.45),inset 0 2px 0 rgba(255,255,255,.75);
+  transition:width .45s cubic-bezier(.22,1,.36,1)}
+.hud-progress-fill::after{content:"";position:absolute;right:-7px;top:50%;width:15px;height:15px;
+  transform:translateY(-50%);border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#FFFDE8,#FFD700 55%,#C98200);
+  border:2px solid #FFF3B0;box-shadow:0 0 10px rgba(255,215,0,.95),0 2px 5px rgba(0,0,0,.5)}
+.hud-progress-shine{position:absolute;inset:0;border-radius:999px;overflow:hidden;
+  background:repeating-linear-gradient(115deg,rgba(255,255,255,.34) 0 9px,rgba(255,255,255,0) 9px 20px);
+  background-size:200% 100%;animation:hudProgressShine 1.6s linear infinite}
+@keyframes hudProgressShine{from{background-position:0 0}to{background-position:-56px 0}}
+.hud-progress-pct{position:absolute;inset:0;display:grid;place-items:center;z-index:2;
+  font-size:.66rem;font-weight:900;letter-spacing:.06em;color:#FFF8DC;
+  text-shadow:0 1px 3px rgba(60,30,0,.95),0 0 6px rgba(0,0,0,.6);pointer-events:none}
+@media (prefers-reduced-motion:reduce){
+  .hud-progress-shine,.hud-progress-crown{animation:none}
+  .hud-progress-fill{transition:none}
+}

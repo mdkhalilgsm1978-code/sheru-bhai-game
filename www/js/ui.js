@@ -313,7 +313,6 @@
   }
   function renderCoins() {
     var text = fmt(state.coins);
-    $('playerCoins').textContent = text;
     var mirrors = document.querySelectorAll('.coins-mirror');
     for (var i = 0; i < mirrors.length; i++) mirrors[i].textContent = text;
   }
@@ -323,16 +322,12 @@
     $('playerName').textContent = (p.flag ? p.flag + ' ' : '') + (p.username || 'SheruFan');
     $('playerLevel').textContent = 'Lv ' + (state.level || 1);
     $('playerRank').textContent = levelInfo(state.level || 1).name;
-    $('playerBest').textContent = fmt(state.bestScore);
     var info = levelInfo(state.level || 1);
     var nextInfo = levelInfo(Math.min(10, (state.level || 1) + 1));
     var hasNext = (state.level || 1) < 10;
-    $('statLifetime').textContent = fmt(state.lifetimeCoins);
-    $('statNext').textContent = hasNext ? '/ ' + fmt(nextInfo.threshold) : '👑 MAX';
     var span = hasNext ? Math.max(1, nextInfo.threshold - info.threshold) : 1;
     var pct = hasNext
       ? Math.max(0, Math.min(1, ((state.lifetimeCoins || 0) - info.threshold) / span)) * 100 : 100;
-    $('menuProgressFill').style.width = pct.toFixed(1) + '%';
     /* v1.2 reference home: top bar + stats card + hero sprite */
     var outfit = state.selectedOutfit || state.level || 1;
     if (SB.assets) {
@@ -353,13 +348,6 @@
     renderDeviceAccount();
   }
   function updateBadge(status) {
-    var badge = $('onlineBadge');
-    var label = {
-      local: '● Local Mode', connecting: '● Connecting…',
-      global: '● Online • Global', offline: '● Offline'
-    }[status] || '● Local Mode';
-    badge.textContent = label;
-    badge.className = 'online-badge ' + status;
     var fb = $('firebaseStatus');
     if (fb) {
       fb.textContent = {
@@ -401,9 +389,6 @@
     $('powerupChips').innerHTML = '';
     $('powerupBanner').classList.add('hidden');
     setHudText('hudScore', '0'); setHudText('hudCoins', '0');
-    if (SB.assets) $('hudAvatarImg').src = SB.assets.sheruUrl(state.selectedOutfit || state.level || 1);
-    setHudText('hudPlayerName', (state.profile && state.profile.username) || 'SheruFan');
-    setHudText('hudPlayerLevel', 'Lv. ' + (state.level || 1));
     updateLevelHud(state.level || 1, null, null);
     try {
       SB.game.start(canvas, currentModeId, state, {
@@ -428,7 +413,6 @@
   }
   function updateLevelHud(level, progress01, nextThreshold) {
     var info = levelInfo(level);
-    setHudText('hudLevel', 'Lv ' + level + ' • ' + info.name);
     var pct = progress01 == null ? null : Math.max(0, Math.min(1, progress01)) * 100;
     if (pct == null) {
       var next = SB.config && SB.config.nextLevel ? SB.config.nextLevel(state.lifetimeCoins || 0) : null;
@@ -442,8 +426,10 @@
     if (hudCache.progress !== pctText) {
       hudCache.progress = pctText;
       $('hudProgressFill').style.width = pctText;
+      setHudText('hudProgressPct', Math.round(pct) + '%');
+      var wrap = $('hudProgressWrap');
+      if (wrap) wrap.setAttribute('aria-valuenow', String(Math.round(pct)));
     }
-    setHudText('hudNext', nextThreshold ? 'Next: ' + fmt(nextThreshold) : 'MAX LEVEL 👑');
   }
   function onHud(hud) {
     if (!hud) return;
@@ -521,10 +507,6 @@
     // Auto-equip the new outfit immediately (manual wear still allowed later).
     state.selectedOutfit = newLevel;
     save();
-    if (SB.assets) {
-      var hudImg = $('hudAvatarImg');
-      if (hudImg) hudImg.src = SB.assets.sheruUrl(newLevel);
-    }
     resumeAfterLevelUp = typeof resumeFn === 'function' ? resumeFn : null;
     var info = levelInfo(newLevel);
     $('levelupName').textContent = 'Lv ' + newLevel + ' • ' + info.name;
@@ -1222,23 +1204,6 @@
     el.addEventListener('pointerup', fire);
     el.addEventListener('click', fire);
   }
-  function wireHoldButton(el, dir) {
-    var press = function (e) {
-      e.preventDefault();
-      el.classList.add('held');
-      try { SB.game.setMove(dir); } catch (err) { /* not running */ }
-    };
-    var release = function (e) {
-      if (e) e.preventDefault();
-      el.classList.remove('held');
-      try { SB.game.setMove(0); } catch (err) { /* not running */ }
-    };
-    el.addEventListener('pointerdown', press);
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointerleave', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  }
   function updateSoundIcon() {
     var btn = $('btnSound');
     if (!btn) return;
@@ -1283,25 +1248,27 @@
 
     // Game controls
     wireTapButton($('btnPause'), function () { sound('click'); pauseGame(); });
-    wireHoldButton($('btnLeft'), -1);
-    wireHoldButton($('btnRight'), 1);
-    var canvas = $('gameCanvas');
+    /* Drag anywhere on the gameplay screen (no arrow buttons).
+       HUD buttons stopPropagation on pointerdown, so pause/sound
+       taps never start a drag. */
+    var gameScreen = $('screen-game');
     var dragging = false;
-    canvas.addEventListener('pointerdown', function (e) {
+    gameScreen.addEventListener('pointerdown', function (e) {
+      if (e.target && e.target.closest && e.target.closest('button')) return;
       dragging = true;
-      try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* optional */ }
+      try { gameScreen.setPointerCapture(e.pointerId); } catch (err) { /* optional */ }
       try { SB.game.dragTo(e.clientX); } catch (err) { /* not running */ }
       e.preventDefault();
     });
-    canvas.addEventListener('pointermove', function (e) {
+    gameScreen.addEventListener('pointermove', function (e) {
       if (!dragging) return;
       try { SB.game.dragTo(e.clientX); } catch (err) { /* not running */ }
       e.preventDefault();
     });
     ['pointerup', 'pointercancel'].forEach(function (type) {
-      canvas.addEventListener(type, function () { dragging = false; });
+      gameScreen.addEventListener(type, function () { dragging = false; });
     });
-    canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+    gameScreen.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 
     var heldKeys = {};
     document.addEventListener('keydown', function (e) {

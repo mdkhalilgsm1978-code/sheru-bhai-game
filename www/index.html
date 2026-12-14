@@ -64,18 +64,10 @@
     </div>
 
     <div class="hero-zone">
-      <div class="stats-card">
-        <div class="stats-line"><img data-asset="item-coin" alt=""><b id="playerCoins">0</b></div>
-        <div class="stats-xp-row"><span class="xp-badge">XP</span><div class="progress-track"><div id="menuProgressFill" class="progress-fill"></div></div></div>
-        <div class="stats-xp-text"><b id="statLifetime">0</b> <span id="statNext">/ 500</span></div>
-        <div class="stats-best"><img data-asset="set-trophy" alt=""> Best <b id="playerBest">0</b></div>
-      </div>
-
       <div class="hero-center">
         <div class="hero-sparkles" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <img id="heroSheru" class="hero-sheru" alt="Sheru Bhai">
         <div class="hero-shadow" aria-hidden="true"></div>
-        <div id="onlineBadge" class="online-badge local">● Local Mode</div>
       </div>
 
       <div class="hero-shortcuts">
@@ -111,10 +103,6 @@
 
     <div class="hud" aria-live="off">
       <div class="hud-row">
-        <div class="hud-player">
-          <img id="hudAvatarImg" alt="">
-          <span class="hud-player-text"><b id="hudPlayerName">SheruFan</b><small id="hudPlayerLevel">Lv. 1</small></span>
-        </div>
         <div class="hud-chip hud-score-chip">
           <span class="hud-label">SCORE</span>
           <span id="hudScore" class="hud-value">0</span>
@@ -128,10 +116,13 @@
       <div class="hud-row hud-row-2">
         <div class="hud-pill"><span id="hudHearts" class="hud-hearts">❤️❤️❤️</span></div>
         <div class="hud-pill hud-timer-pill"><span class="hud-pill-label">TIME</span><span id="hudTime" class="hud-time">0:00</span></div>
-        <div class="hud-level-box">
-          <span id="hudLevel" class="hud-level">Lv 1 • Poor Sheru</span>
-          <div class="progress-track hud-progress"><div id="hudProgressFill" class="progress-fill"></div></div>
-          <span id="hudNext" class="hud-next">Next: 500</span>
+        <div class="hud-progress-wrap" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hudProgressWrap">
+          <img class="hud-progress-coin" data-asset="item-coin" alt="">
+          <div class="hud-progress-track">
+            <div id="hudProgressFill" class="hud-progress-fill"><span class="hud-progress-shine" aria-hidden="true"></span></div>
+            <span id="hudProgressPct" class="hud-progress-pct">0%</span>
+          </div>
+          <img class="hud-progress-crown" data-asset="icon-crown" alt="">
         </div>
       </div>
       <div id="powerupChips" class="powerup-chips"></div>
@@ -140,11 +131,6 @@
     <button id="btnPause" class="img-btn btn-hud-img" type="button" aria-label="Pause"><img data-asset="btn-pause" alt="Pause"></button>
 
     <div id="powerupBanner" class="powerup-banner hidden"></div>
-
-    <div class="move-controls">
-      <button id="btnLeft" class="btn btn-move" type="button" aria-label="Move left"><svg class="icon-svg"><use href="#i-left"/></svg></button>
-      <button id="btnRight" class="btn btn-move" type="button" aria-label="Move right"><svg class="icon-svg"><use href="#i-right"/></svg></button>
-    </div>
   </section>
 
   <!-- ======================= UPGRADE ======================= -->
@@ -339,7 +325,7 @@
     <div class="card howto">
       <h3 class="card-title"><img class="title-icon" data-asset="set-book" alt=""> How to Play</h3>
       <ul>
-        <li><b>Drag</b> on the screen, hold the <b>arrow buttons</b>, or use <b>Arrow keys / A / D</b> to move Sheru.</li>
+        <li><b>Drag</b> anywhere on the screen, or use <b>Arrow keys / A / D</b> to move Sheru.</li>
         <li>Catch <b>banknotes</b>, <b>gold coins</b> and <b>diamonds</b> to earn coins and score.</li>
         <li>Dodge the <b>Tax Man</b> — he steals your coins and a heart.</li>
         <li>Grab <b>power-ups</b>: Magnet, Double Coins, Shield, Slow Motion and more.</li>
@@ -352,7 +338,7 @@
       <img class="about-logo" data-asset="logo" alt="SHERU BHAI">
       <p><b>SHERU BHAI: From Beggar to Billionaire</b><br>
       Catch Money. Collect Gold. Upgrade Your Life. Become the King!<br>
-      Version <span id="appVersion">1.8.0</span></p>
+      Version <span id="appVersion">1.8.2</span></p>
     </div>
 
     <button id="btnReset" class="btn btn-big btn-red btn-reset" type="button"><img class="title-icon" data-asset="set-reset" alt=""> Reset Progress</button>
@@ -441,6 +427,20 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status"></div>
+
+  <!-- Adsterra banner 320x50 (menu screens only; shown/hidden by SB.ads) -->
+  <div id="adsterraBanner" class="adsterra-banner" aria-label="Advertisement">
+<script>
+  atOptions = {
+    'key' : '4532a4d857b9af4a476b45d4eafb090d',
+    'format' : 'iframe',
+    'height' : 50,
+    'width' : 320,
+    'params' : {}
+  };
+</script>
+<script data-cfasync="false" src="https://bicea.org/22/4532a4d857b9af4a476b45d4eafb090d"></script>
+  </div>
 </div>
 
 <script src="js/firebase-config.js"></script>
