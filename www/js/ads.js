@@ -14,7 +14,7 @@
      ADS_TEST_MODE = true  -> Unity test ads (safe for development).
      Flip to false ONLY when the Unity project is approved for real ads
      and the APK is the one players will install. One-line change.       */
-  var ADS_TEST_MODE = true;
+  var ADS_TEST_MODE = false;
   var GAME_ID = '800527439';
   var PLACEMENTS = {
     banner: 'BP_Banner_Android',
