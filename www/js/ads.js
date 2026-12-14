@@ -1,5 +1,5 @@
 /* ============================================================================
-   SHERU BHAI — SB.ads (Unity Ads, v1.6.0)
+   SHERU BHAI — SB.ads (Unity Ads, v1.7.4)
    Banner (menu screens) + Rewarded (revive / 2x coins / free coins) +
    Interstitial (every 3rd finished game). Native Android only via the
    local Capacitor plugin plugins/unity-ads; a complete no-op on web, so
@@ -51,7 +51,7 @@
   function errText(e){ try{ return String((e&&e.message)||e||'unknown').slice(0,120);}catch(_){return 'unknown';} }
   function diag(){
     var secs = initStartedAt ? Math.max(0,Math.round((Date.now()-initStartedAt)/1000)) : 0;
-    return 'SDK '+(sdkVersion||'?')+' • init='+(initialized||nativeInitialized)
+    return 'bridge='+(native?'yes':'no')+' plugin='+(plugin?'yes':'no')+' SDK '+(sdkVersion||'?')+' • init='+(initialized||nativeInitialized)
       +' • tries '+Math.max(initAttempts,nativeAttempts)+' • '+secs+'s'
       +(lastError ? ' • '+lastError : '');
   }
@@ -174,8 +174,13 @@
       }).catch(function () { setTimeout(step, 3000); });
     })();
   }
-  function init() {
+  function refreshNative() {
+    try { var c=window.Capacitor; native = !!c && (typeof c.isNativePlatform==='function'?c.isNativePlatform():(c.platform&&c.platform!=='web')); } catch(e) {}
     plugin = detectPlugin();
+    return native;
+  }
+  function init() {
+    refreshNative();
     if (!native) return Promise.resolve(false); /* web: complete no-op */
     if (!plugin) { lastError='plugin not registered'; emitChange();
       if (initAttempts < 5) { initAttempts++; setTimeout(function(){ initPromise=null; init(); }, 5000*initAttempts); }
@@ -234,6 +239,7 @@
   /* Called by SB.ui.showScreen on every navigation. */
   function onScreen(screenId) {
     bannerDesired = !!BANNER_SCREENS[screenId];
+    if (!initialized) { refreshNative(); if (native && !initPromise) init(); }
     if (!native) return;
     if (bannerDesired) requestBanner();
     else hideBanner();
@@ -321,7 +327,7 @@
     interstitialDue: interstitialDue,
     resetGameOverFlags: resetGameOverFlags,
     markRewardedWatched: markRewardedWatched,
-    isNative: function () { return native; },
+    isNative: function () { return native || refreshNative(); },
     isInitialized: function () { return initialized; },
     rewardedReady: function () { return native && initialized && ready.rewarded; },
     interstitialReady: function () { return native && initialized && ready.interstitial; },

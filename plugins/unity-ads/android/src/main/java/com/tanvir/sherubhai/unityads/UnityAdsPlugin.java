@@ -53,7 +53,7 @@ import java.util.Set;
 @CapacitorPlugin(name = "UnityAds")
 public class UnityAdsPlugin extends Plugin {
 
-    private static final String TAG = "SheruUnityAds";
+    private static final String TAG = "SHERU_BHAI_UNITY_ADS";
 
     private boolean initialized = false;
     private boolean initInFlight = false;
@@ -72,6 +72,12 @@ public class UnityAdsPlugin extends Plugin {
     private String bannerPlacementId = null;
     private boolean bannerWanted = false;
     private PluginCall pendingBannerCall = null;
+
+    @Override
+    public void load() {
+        super.load();
+        Log.i(TAG, "Native plugin registered: UnityAds (bridge connected)");
+    }
 
     /* ------------------------------------------------------------ init */
 
@@ -408,7 +414,8 @@ public class UnityAdsPlugin extends Plugin {
                                 UnityAds.UnityAdsShowCompletionState state) {
                             boolean completed =
                                 state == UnityAds.UnityAdsShowCompletionState.COMPLETED;
-                            Log.i(TAG, "Ad complete " + completedId + ": " + state);
+                            Log.i(TAG, "Ad completed " + completedId + ": " + state);
+                            if (completed) Log.i(TAG, "Reward granted for " + completedId);
                             synchronized (UnityAdsPlugin.this) {
                                 loadedPlacements.remove(completedId);
                             }
