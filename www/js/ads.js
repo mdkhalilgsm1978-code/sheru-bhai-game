@@ -40,20 +40,27 @@
   var rewardedWatchedThisGameOver = false;
   var lastError = '';
   var initAttempts = 0;
+  var sdkVersion = '';
+  var nativeAttempts = 0;
+  var nativeInitialized = false;
   var bannerRetryTimer = null;
   var eventsWired = false;
   var initStartedAt = Date.now(); /* from script load: status always shows elapsed */
   var INIT_TIMEOUT_MS = 15000;
   var loadRetryTimers = {};
   function errText(e){ try{ return String((e&&e.message)||e||'unknown').slice(0,120);}catch(_){return 'unknown';} }
+  function diag(){
+    var secs = initStartedAt ? Math.max(0,Math.round((Date.now()-initStartedAt)/1000)) : 0;
+    return 'SDK '+(sdkVersion||'?')+' • init='+(initialized||nativeInitialized)
+      +' • tries '+Math.max(initAttempts,nativeAttempts)+' • '+secs+'s'
+      +(lastError ? ' • '+lastError : '');
+  }
   function statusText(){
     if(!native) return 'Ads: Web (no ads)';
     if(!plugin) return 'Ads: Error: plugin not registered';
-    if(lastError && !initialized) return 'Ads: Error: '+lastError;
-    if(!initialized) return 'Ads: Loading… (initializing '+Math.max(0,Math.round((Date.now()-initStartedAt)/1000))+'s)';
-    if(ready.rewarded) return 'Ads: Ready'+(bannerVisible?' • Banner on':'');
-    if(lastError) return 'Ads: Loading… ('+lastError+')';
-    return 'Ads: Loading…';
+    if(initialized && ready.rewarded) return 'Ads: Ready'+(bannerVisible?' • Banner on':'')+' • '+diag();
+    if(initialized) return 'Ads: Loading ad… • '+diag();
+    return 'Ads: Loading… (initializing) • '+diag();
   }
   var changeListeners = [];
 
@@ -147,14 +154,25 @@
   }
   /* If the SDK finished natively but the promise callback was lost,
      polling getStatus recovers instead of hanging on 'initializing'. */
-  function pollNativeInit(deadline) {
-    if (initialized || !plugin || typeof plugin.getStatus !== 'function') return;
-    plugin.getStatus().then(function (st) {
-      if (st && st.initialized) { onInitSuccess(); return; }
-      if (Date.now() < deadline) setTimeout(function(){ pollNativeInit(deadline); }, 3000);
-    }).catch(function () {
-      if (Date.now() < deadline) setTimeout(function(){ pollNativeInit(deadline); }, 3000);
-    });
+  var polling = false;
+  function pollNativeInit() {
+    if (polling || !plugin || typeof plugin.getStatus !== 'function') return;
+    polling = true;
+    (function step() {
+      if (!plugin) { polling = false; return; }
+      plugin.getStatus().then(function (st) {
+        if (st) {
+          if (st.version) sdkVersion = String(st.version);
+          if (typeof st.attempts === 'number') nativeAttempts = st.attempts;
+          nativeInitialized = !!st.initialized;
+          if (st.lastError && !initialized) lastError = String(st.lastError).slice(0,120);
+          emitChange();
+          if (st.initialized && !initialized) onInitSuccess();
+        }
+        if (!initialized || !ready.rewarded) setTimeout(step, 3000);
+        else polling = false;
+      }).catch(function () { setTimeout(step, 3000); });
+    })();
   }
   function init() {
     plugin = detectPlugin();
@@ -171,14 +189,14 @@
     var nativeInit;
     try { nativeInit = plugin.initialize({ gameId: GAME_ID, testMode: ADS_TEST_MODE }); }
     catch (e) { nativeInit = Promise.reject(e); }
-    pollNativeInit(Date.now() + INIT_TIMEOUT_MS);
+    pollNativeInit();
     var timed = Promise.race([
       Promise.resolve(nativeInit),
       new Promise(function (_, reject) {
         setTimeout(function(){ reject(new Error('init timeout — retrying')); }, INIT_TIMEOUT_MS);
       })
     ]);
-    initPromise = timed.then(function () {
+    initPromise = timed.then(function (res) { if(res&&res.version) sdkVersion=String(res.version);
         clearInterval(tick); initPromise = null; onInitSuccess(); return true;
       })
       .catch(function (err) {
@@ -278,8 +296,23 @@
     rewardedWatchedThisGameOver = true;
   }
 
+  function testAds() {
+    if (!native) return Promise.resolve('Web — no ads');
+    if (!plugin) { init(); return Promise.resolve('Plugin not registered — retrying'); }
+    if (initialized) {
+      preload('rewarded'); preload('interstitial');
+      if (bannerDesired) requestBanner();
+      return Promise.resolve('Init OK — loading rewarded… '+diag());
+    }
+    initPromise = null; /* force a fresh JS attempt (native single-flights) */
+    return init().then(function (ok) {
+      return (ok ? 'Init OK — loading rewarded… ' : 'Init failed — ') + diag();
+    });
+  }
   SB.ads = {
     init: init,
+    testAds: testAds,
+    diagnostics: diag,
     onScreen: onScreen,
     onChange: onChange,
     showRewarded: showRewarded,

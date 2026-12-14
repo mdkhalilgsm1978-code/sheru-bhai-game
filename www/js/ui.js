@@ -1136,6 +1136,20 @@
         if (currentScreen === 'screen-daily') renderFreeCoinsButton();
       });
       SB.ads.init();
+      var btnTestAds = $('btnTestAds');
+      if (btnTestAds && !btnTestAds.dataset.wired) {
+        btnTestAds.dataset.wired = '1';
+        btnTestAds.addEventListener('click', function () {
+          btnTestAds.disabled = true;
+          toast('📺 Testing ads…');
+          SB.ads.testAds().then(function (msg) {
+            toast('📺 ' + msg);
+            var el = $('adsStatus');
+            if (el) el.textContent = SB.ads.statusText();
+            btnTestAds.disabled = false;
+          }).catch(function () { btnTestAds.disabled = false; });
+        });
+      }
     }
     showScreen('screen-menu');
     maybeShowOnboarding();

@@ -12,7 +12,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import com.unity3d.ads.IUnityAdsInitializationListener;
+import com.unity3d.ads.InitializationConfiguration;
+import com.unity3d.ads.InitializationListener;
+import com.unity3d.ads.UnityAdsError;
 import com.unity3d.ads.IUnityAdsLoadListener;
 import com.unity3d.ads.IUnityAdsShowListener;
 import com.unity3d.ads.UnityAds;
@@ -55,6 +57,8 @@ public class UnityAdsPlugin extends Plugin {
 
     private boolean initialized = false;
     private boolean initInFlight = false;
+    private int initAttempts = 0;
+    private String lastInitError = "";
     private final List<PluginCall> pendingInitCalls = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable initTimeoutRunnable = null;
@@ -103,6 +107,7 @@ public class UnityAdsPlugin extends Plugin {
                 return;
             }
             initInFlight = true;
+            initAttempts++;
             call.setKeepAlive(true);
             pendingInitCalls.add(call);
         }
@@ -118,6 +123,7 @@ public class UnityAdsPlugin extends Plugin {
                     pending = new ArrayList<>(pendingInitCalls);
                     pendingInitCalls.clear();
                 }
+                lastInitError = "TIMEOUT after " + INIT_TIMEOUT_MS + "ms";
                 Log.w(TAG, "Unity Ads init timeout after " + INIT_TIMEOUT_MS + "ms");
                 JSObject data = new JSObject();
                 data.put("error", "TIMEOUT");
@@ -149,21 +155,29 @@ public class UnityAdsPlugin extends Plugin {
                     } catch (Exception e) {
                         Log.w(TAG, "consent metadata failed: " + e.getMessage());
                     }
-                    Log.i(TAG, "UnityAds.initialize gameId=" + gameId + " testMode=" + testMode
-                        + " sdk=" + UnityAds.getVersion());
-                    UnityAds.initialize(activity.getApplicationContext(), gameId, testMode,
-                        new IUnityAdsInitializationListener() {
-                            @Override
-                            public void onInitializationComplete() {
+                    try { UnityAds.setUserConsent(Boolean.TRUE); } catch (Exception ignored) {}
+                    Log.i(TAG, "UnityAds.initialize (InitializationConfiguration) gameId=" + gameId
+                        + " testMode=" + testMode + " sdk=" + UnityAds.getVersion()
+                        + " attempt=" + initAttempts);
+                    // NEW API (SDK 4.22): old initialize(Context,gameId,testMode,listener)
+                    // is deprecated; its callback never fired on the test device.
+                    InitializationConfiguration config =
+                        new InitializationConfiguration.Builder(gameId.trim())
+                            .withContext(activity.getApplicationContext())
+                            .withTestMode(testMode)
+                            .build();
+                    UnityAds.initialize(config, new InitializationListener() {
+                        @Override
+                        public void onInitializationComplete(UnityAdsError error) {
+                            if (error == null) {
                                 completeInit();
+                            } else {
+                                failInit("Unity Ads init failed: " + error.getCode()
+                                             + " " + error.getMessage(),
+                                         String.valueOf(error.getCode()), error.getMessage());
                             }
-                            @Override
-                            public void onInitializationFailed(
-                                    UnityAds.UnityAdsInitializationError error, String message) {
-                                failInit("Unity Ads init failed: " + error + " " + message,
-                                         String.valueOf(error), message);
-                            }
-                        });
+                        }
+                    });
                 } catch (Exception e) {
                     failInit("Unity Ads init exception: " + e.getMessage(), "EXCEPTION", e.getMessage());
                 }
@@ -196,6 +210,7 @@ public class UnityAdsPlugin extends Plugin {
             pendingInitCalls.clear();
         }
         if (initTimeoutRunnable != null) mainHandler.removeCallbacks(initTimeoutRunnable);
+        lastInitError = rejectMsg;
         Log.w(TAG, rejectMsg);
         JSObject data = new JSObject();
         data.put("error", error);
@@ -210,6 +225,8 @@ public class UnityAdsPlugin extends Plugin {
         ret.put("initialized", initialized || UnityAds.isInitialized());
         ret.put("initInFlight", initInFlight);
         ret.put("version", UnityAds.getVersion());
+        ret.put("attempts", initAttempts);
+        ret.put("lastError", lastInitError);
         call.resolve(ret);
     }
 
