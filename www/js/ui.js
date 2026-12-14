@@ -310,8 +310,6 @@
     $('dotMissions').classList.toggle('hidden', !missionClaimable());
     $('dotDaily').classList.toggle('hidden', !dailyInfo().claimable);
     updateBadge(SB.firebase ? SB.firebase.status() : 'local');
-    var adsEl = $('adsStatus');
-    if (adsEl) adsEl.textContent = SB.ads ? SB.ads.statusText() : 'Ads: Web (no ads)';
     renderDeviceAccount();
     renderDeviceAccount();
   }
@@ -1092,8 +1090,6 @@
     $('langEn').classList.toggle('active', lang() === 'en');
     $('langBn').classList.toggle('active', lang() === 'bn');
     updateBadge(SB.firebase ? SB.firebase.status() : 'local');
-    var adsEl = $('adsStatus');
-    if (adsEl) adsEl.textContent = SB.ads ? SB.ads.statusText() : 'Ads: Web (no ads)';
     renderDeviceAccount();
   }
   function resetProgress() {
@@ -1494,25 +1490,9 @@
     if (SB.ads) {
       SB.ads.onChange(function () {
         renderAdButtons();
-        var adsEl2 = $('adsStatus');
-        if (adsEl2 && SB.ads) adsEl2.textContent = SB.ads.statusText();
         if (currentScreen === 'screen-daily') renderFreeCoinsButton();
       });
       SB.ads.init();
-      var btnTestAds = $('btnTestAds');
-      if (btnTestAds && !btnTestAds.dataset.wired) {
-        btnTestAds.dataset.wired = '1';
-        btnTestAds.addEventListener('click', function () {
-          btnTestAds.disabled = true;
-          toast('📺 Testing ads…');
-          SB.ads.testAds().then(function (msg) {
-            toast('📺 ' + msg);
-            var el = $('adsStatus');
-            if (el) el.textContent = SB.ads.statusText();
-            btnTestAds.disabled = false;
-          }).catch(function () { btnTestAds.disabled = false; });
-        });
-      }
     }
     showScreen('screen-menu');
     maybeShowOnboarding();

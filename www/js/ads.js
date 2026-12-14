@@ -222,11 +222,16 @@
     clearTimeout(bannerRetryTimer);
     bannerRetryTimer = setTimeout(function(){ if(bannerDesired && !bannerVisible) requestBanner(); }, 15000);
   }
+  var bannerRequestInFlight = false;
   function requestBanner() {
     if (!native || !initialized || !plugin || !bannerDesired) return;
+    if (bannerVisible || bannerRequestInFlight) return; /* single-flight */
+    bannerRequestInFlight = true;
     plugin.showBanner({ placementId: PLACEMENTS.banner }).then(function () {
+      bannerRequestInFlight = false;
       if (bannerDesired) setBannerVisible(true);
     }).catch(function (e) {
+      bannerRequestInFlight = false;
       lastError = 'banner: '+errText(e);
       setBannerVisible(false); scheduleBannerRetry();
     });

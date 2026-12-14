@@ -474,10 +474,21 @@ public class UnityAdsPlugin extends Plugin {
             @Override
             public void run() {
                 try {
-                    if (bannerView != null && placementId.equals(bannerPlacementId) && bannerView.getVisibility() == View.VISIBLE) { // reuse only a showing banner; otherwise recreate fresh (v1.7.6)
+                    if (bannerView != null && placementId.equals(bannerPlacementId)) {
+                        // Reuse the existing banner even if currently GONE
+                        // (hidden during gameplay): destroying + reloading on
+                        // every return to menu risks fresh no-fill and delays.
+                        // A failed banner is already destroyed in
+                        // onBannerFailedToLoad, so a surviving view is loaded
+                        // or loading. Resolve the pending call too (previously
+                        // it hung forever on this path).
                         bannerView.setVisibility(View.VISIBLE);
                         bannerView.bringToFront();
-                        bannerView.load(); // refresh content
+                        bannerView.requestLayout();
+                        JSObject data = new JSObject();
+                        data.put("placementId", bannerPlacementId);
+                        data.put("shown", true);
+                        resolvePendingBanner(data);
                         return;
                     }
                     destroyBannerView();
@@ -490,6 +501,8 @@ public class UnityAdsPlugin extends Plugin {
                             if (bannerWanted && view != null) {
                                 view.setVisibility(View.VISIBLE);
                                 view.bringToFront();
+                                view.requestLayout();
+                                view.invalidate();
                             }
                             JSObject data = new JSObject();
                             data.put("placementId", bannerPlacementId);
@@ -537,9 +550,13 @@ public class UnityAdsPlugin extends Plugin {
                             notifyListeners("bannerLeftApplication", data);
                         }
                     });
+                    // Explicit 320x50dp size (not WRAP_CONTENT): guarantees
+                    // the banner gets a real layout area at the bottom of
+                    // the decor view even before creative content measures.
+                    float density = activity.getResources().getDisplayMetrics().density;
                     FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT,
-                        FrameLayout.LayoutParams.WRAP_CONTENT);
+                        Math.round(320 * density),
+                        Math.round(50 * density));
                     params.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
                     ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
                     bannerView.setElevation(100f);
