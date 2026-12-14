@@ -31,7 +31,7 @@
   var reviveDecline = null;
   var adBusy = false;
   var FREE_COINS_AMOUNT = 500;
-  var FREE_COINS_COOLDOWN_MS = 4 * 60 * 60 * 1000;
+  /* Free coins: unlimited, no cooldown (v1.7.6) */
 
   /* ---------------- definitions ---------------- */
   var MISSIONS = [
@@ -531,10 +531,7 @@
     }
     renderFreeCoinsButton();
   }
-  function freeCoinsWaitMs() {
-    var at = Number(state && state.adsFreeCoinsAt) || 0;
-    return Math.max(0, at + FREE_COINS_COOLDOWN_MS - Date.now());
-  }
+  function freeCoinsWaitMs() { return 0; } /* unlimited */
   function renderFreeCoinsButton() {
     var btn = $('btnAdFreeCoins');
     if (!btn) return;
@@ -549,7 +546,7 @@
         lbl.textContent = 'Free 500 Coins in ' +
           (mins >= 60 ? Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm' : mins + 'm');
       } else {
-        lbl.textContent = 'Watch Ad — Free ' + FREE_COINS_AMOUNT + ' Coins';
+        lbl.textContent = 'WATCH AD — FREE ' + FREE_COINS_AMOUNT + ' COINS';
       }
     }
   }

@@ -111,7 +111,7 @@
       clearTimeout(loadRetryTimers[placementKey]);
       loadRetryTimers[placementKey] = setTimeout(function () {
         if (native && initialized && !ready[placementKey]) preload(placementKey);
-      }, 30000); /* retry every 30s until ready */
+      }, 15000); /* retry every 30s until ready */
     });
   }
 
@@ -220,7 +220,7 @@
   /* ------------------------------ banner ------------------------------ */
   function scheduleBannerRetry(){
     clearTimeout(bannerRetryTimer);
-    bannerRetryTimer = setTimeout(function(){ if(bannerDesired && !bannerVisible) requestBanner(); }, 30000);
+    bannerRetryTimer = setTimeout(function(){ if(bannerDesired && !bannerVisible) requestBanner(); }, 15000);
   }
   function requestBanner() {
     if (!native || !initialized || !plugin || !bannerDesired) return;

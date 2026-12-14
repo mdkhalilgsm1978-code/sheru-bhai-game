@@ -474,7 +474,7 @@ public class UnityAdsPlugin extends Plugin {
             @Override
             public void run() {
                 try {
-                    if (bannerView != null && placementId.equals(bannerPlacementId)) {
+                    if (bannerView != null && placementId.equals(bannerPlacementId) && bannerView.getVisibility() == View.VISIBLE) { // reuse only a showing banner; otherwise recreate fresh (v1.7.6)
                         bannerView.setVisibility(View.VISIBLE);
                         bannerView.bringToFront();
                         bannerView.load(); // refresh content
