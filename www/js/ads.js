@@ -1,10 +1,9 @@
 /* ============================================================================
-   SHERU BHAI — SB.ads (v1.8.2)
-   Adsterra banner 320x50 (menu screens, web layer in index.html) +
+   SHERU BHAI — SB.ads (v1.8.3)
+   Unity Banner 320x50 (menu screens) +
    Unity Rewarded (revive / 2x coins / free coins) +
    Interstitial (every 3rd finished game). Unity formats are native
-   Android only via plugins/unity-ads (no-op on web, ad buttons hidden);
-   the Adsterra banner is web-layer and shows wherever it can load.
+   Android only via plugins/unity-ads (no-op on web, ad buttons hidden).
    Rewards are granted ONLY when the SDK reports COMPLETED — never faked.
    ============================================================================ */
 (function () {
@@ -17,9 +16,8 @@
      and the APK is the one players will install. One-line change.       */
   var ADS_TEST_MODE = false;
   var GAME_ID = '800527439';
-  /* Unity banner disabled in v1.8.2 — banner is Adsterra (index.html).
-     BP_Banner_Android is never requested or shown. */
   var PLACEMENTS = {
+    banner: 'BP_Banner_Android',
     rewarded: 'BP_Rewarded_Android',
     interstitial: 'BP_Interstitial_Android'
   };
@@ -38,8 +36,9 @@
   var initPromise = null;
   var ready = { rewarded: false, interstitial: false };
   var bannerDesired = false;   /* current screen wants a banner */
-  var bannerVisible = false;   /* Adsterra banner actually on screen */
-  var bannerLoaded = false;    /* Adsterra iframe present in container */
+  var bannerVisible = false;   /* Unity banner actually on screen */
+  var bannerState = 'idle';    /* idle|loading|loaded|shown|failed|hidden */
+  var bannerRetryTimer = null;
   var rewardedWatchedThisGameOver = false;
   var lastError = '';
   var initAttempts = 0;
@@ -134,6 +133,18 @@
       if (data.placementId === PLACEMENTS.interstitial) ready.interstitial = false;
       emitChange();
     });
+    plugin.addListener('bannerLoaded', function () {
+      bannerState = 'loaded'; clearTimeout(bannerRetryTimer);
+      setBannerVisible(bannerDesired); emitChange();
+    });
+    plugin.addListener('bannerShown', function () {
+      bannerState = 'shown'; setBannerVisible(bannerDesired); emitChange();
+    });
+    plugin.addListener('bannerFailedToLoad', function (data) {
+      bannerState = 'failed'; setBannerVisible(false);
+      lastError = String((data&&data.message)||'banner no fill');
+      emitChange(); scheduleBannerRetry();
+    });
     plugin.addListener('initializationFailed', function (data) {
       lastError = String((data&&data.error)||'')+' '+String((data&&data.message)||'init failed');
       emitChange();
@@ -143,7 +154,7 @@
   function onInitSuccess() {
     if (initialized) return;
     initialized = true; lastError=''; initAttempts=0; initStartedAt=0;
-    preload('rewarded'); preload('interstitial');
+    preload('rewarded'); preload('interstitial'); applyBanner();
     emitChange();
   }
   /* If the SDK finished natively but the promise callback was lost,
@@ -211,62 +222,41 @@
     return initPromise;
   }
 
-  /* -------------------- banner (Adsterra, v1.8.2) --------------------
-     The Adsterra script tags live once in index.html (#adsterraBanner)
-     and load a single time. Here we only control visibility: menu
-     screens show it, gameplay hides it. It becomes visible (and the
-     50px space is reserved via body.ads-banner-visible) ONLY after
-     its iframe actually appears — offline / blocked / no-fill means
-     no iframe, container stays hidden, no blank gap. Unity banner
-     (BP_Banner_Android) is disabled and never requested. */
-  function bannerEl() {
-    try { return document.getElementById('adsterraBanner'); } catch (e) { return null; }
+  /* -------------------- banner (Unity, menu screens) -----------------
+     Native Unity banner via plugin showBanner/hideBanner. Menu
+     screens show it, gameplay hides it. The 50px space is reserved
+     (body.ads-banner-visible) ONLY after the banner actually loads —
+     offline / no-fill means no banner and no blank gap. Failed loads
+     retry every 15s while a menu screen wants the banner. */
+  function scheduleBannerRetry() {
+    clearTimeout(bannerRetryTimer);
+    bannerRetryTimer = setTimeout(function () {
+      if (bannerDesired && initialized &&
+          bannerState !== 'shown' && bannerState !== 'loaded') applyBanner();
+    }, 15000);
   }
   function applyBanner() {
-    var el = bannerEl();
-    var show = !!(bannerDesired && bannerLoaded);
-    if (el) {
-      el.classList.toggle('is-visible', show);
-      el.classList.toggle('is-offscreen', !bannerDesired);
-    }
-    if (show !== bannerVisible) setBannerVisible(show);
-    else if (el) { /* keep body class in sync even without a change event */
-      try { document.body.classList.toggle('ads-banner-visible', show); } catch (e) {}
+    if (!native || !plugin || !initialized) return;
+    if (bannerDesired && bannerState !== 'shown' &&
+        bannerState !== 'loaded' && bannerState !== 'loading') {
+      bannerState = 'loading';
+      plugin.showBanner({ placementId: PLACEMENTS.banner }).then(function () {
+        if (bannerState === 'loading') bannerState = 'loaded';
+        setBannerVisible(bannerDesired);
+      }).catch(function (e) {
+        bannerState = 'failed'; setBannerVisible(false);
+        lastError = errText(e); emitChange(); scheduleBannerRetry();
+      });
+    } else if (!bannerDesired &&
+               (bannerVisible || bannerState === 'loaded' || bannerState === 'shown')) {
+      bannerState = 'hidden'; clearTimeout(bannerRetryTimer);
+      setBannerVisible(false);
+      try { plugin.hideBanner(); } catch (e) { /* ignore */ }
     }
   }
-  function checkBannerLoaded() {
-    var el = bannerEl();
-    if (!el) return false;
-    if (!bannerLoaded && el.querySelector('iframe')) {
-      bannerLoaded = true;
-      applyBanner();
-    }
-    return bannerLoaded;
-  }
-  /* Watch for the Adsterra iframe (script may insert it async).
-     Observer + short poll; both stop mattering once loaded, and a
-     late iframe after a slow network still revives the banner. */
-  (function watchBanner() {
-    function arm() {
-      var el = bannerEl();
-      if (!el) { setTimeout(arm, 250); return; }
-      checkBannerLoaded();
-      if (typeof MutationObserver !== 'undefined') {
-        new MutationObserver(checkBannerLoaded).observe(el, { childList: true, subtree: true });
-      }
-      var tries = 0;
-      var poll = setInterval(function () {
-        if (checkBannerLoaded() || ++tries > 40) clearInterval(poll); /* ~20s */
-      }, 500);
-    }
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', arm);
-    } else arm();
-  })();
   /* Called by SB.ui.showScreen on every navigation. */
   function onScreen(screenId) {
     bannerDesired = !!BANNER_SCREENS[screenId];
-    checkBannerLoaded();
     applyBanner();
     if (!initialized) { refreshNative(); if (native && !initPromise) init(); }
   }

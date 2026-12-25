@@ -1211,22 +1211,12 @@ body{font-weight:700}
   .hud-next{display:none}
 }
 
-/* ================= Banner (Adsterra 320x50, v1.8.2) =================
-   Fixed bottom-center on menu screens only (hidden in gameplay by
-   SB.ads.onScreen). Space is reserved ONLY while the banner iframe
-   has actually loaded and is visible (body.ads-banner-visible), so
-   offline/no-fill layouts keep no blank gap and nav buttons never
-   hide under the ad. z-index 15: above screens (1), below modals
-   (.overlay 20) and toast (40). */
-.adsterra-banner{
-  position:fixed;left:50%;transform:translateX(-50%);
-  bottom:var(--safe-bottom);width:320px;max-width:100vw;height:50px;
-  z-index:15;overflow:hidden;visibility:hidden;pointer-events:none;
-  display:flex;align-items:center;justify-content:center;
-}
-.adsterra-banner.is-visible{visibility:visible;pointer-events:auto}
-.adsterra-banner.is-offscreen{display:none}
-.adsterra-banner iframe{border:0;display:block;max-width:100%}
+/* ================= Banner (Unity 320x50, menu screens) =================
+   Native Unity banner fixed bottom-center on menu screens only
+   (hidden in gameplay by SB.ads.onScreen). Space is reserved ONLY
+   while the banner has actually loaded and is visible
+   (body.ads-banner-visible), so offline/no-fill layouts keep no
+   blank gap and nav buttons never hide under the ad. */
 body.ads-banner-visible .screen{
   padding-bottom:calc(72px + var(--safe-bottom));
 }
